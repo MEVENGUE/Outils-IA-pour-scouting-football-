@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext'
 import type { Player } from '../../types/player'
 import { countryName, formatDate, formatValue, parseValue, positionName } from '../../utils/profile'
 import { getInitials } from '../../utils/storage'
+import { fieldText, MISSING } from '../../utils/typography'
 import { displayStat, performance, samePlayer, sourceLabel, stat } from './metrics'
 import './CompareView.css'
 
@@ -113,11 +114,11 @@ function Comparison({ a, b }: { a: Player; b: Player }) {
   const fields = [
     ['Nationalité', countryName(a.nationality), countryName(b.nationality)],
     ['Poste', positionName(a), positionName(b)],
-    ['Âge', a.age ? a.age + ' ans' : '—', b.age ? b.age + ' ans' : '—'],
-    ['Taille', a.height, b.height],
-    ['Poids', a.weight, b.weight],
-    ['Fin de contrat', a.contract_expires, b.contract_expires],
-  ].filter(([, x, y]) => (x && x !== '—') || (y && y !== '—'))
+    ['Âge', a.age ? a.age + ' ans' : MISSING, b.age ? b.age + ' ans' : MISSING],
+    ['Taille', fieldText(a.height), fieldText(b.height)],
+    ['Poids', fieldText(a.weight), fieldText(b.weight)],
+    ['Fin de contrat', fieldText(a.contract_expires), fieldText(b.contract_expires)],
+  ].filter(([, x, y]) => x !== MISSING || y !== MISSING)
   const metrics = [
     ['Buts', first.goals, second.goals],
     ['Passes décisives', first.assists, second.assists],
@@ -132,7 +133,7 @@ function Comparison({ a, b }: { a: Player; b: Player }) {
         <thead><tr><th scope="col">{a.name}</th><th scope="col">Critère</th><th scope="col">{b.name}</th></tr></thead>
         <tbody>
           <Row label="Valeur estimée" x={formatValue(a.market_value)} y={formatValue(b.market_value)} vx={left} vy={right} />
-          {fields.map(([label, x, y]) => <Row key={label} label={label!} x={x || '—'} y={y || '—'} />)}
+          {fields.map(([label, x, y]) => <Row key={label} label={label} x={x} y={y} />)}
           <Row label="Fiche du" x={formatDate(a.updated_at || a.created_at)} y={formatDate(b.updated_at || b.created_at)} />
         </tbody>
       </table>
@@ -156,7 +157,7 @@ function Comparison({ a, b }: { a: Player; b: Player }) {
           <table aria-label={normalized ? 'Performances par 90 minutes' : 'Performances cumulées'}>
             <thead><tr><th scope="col">{a.name}</th><th scope="col">Indicateur</th><th scope="col">{b.name}</th></tr></thead>
             <tbody>
-              <Row label="Saison" x={a.stats_season || '—'} y={b.stats_season || '—'} />
+              <Row label="Saison" x={fieldText(a.stats_season)} y={fieldText(b.stats_season)} />
               <Row label="Source" x={sourceLabel(a.stats_source)} y={sourceLabel(b.stats_source)} />
               <Row label="Matchs" x={displayStat(stat(a, 'appearances'))} y={displayStat(stat(b, 'appearances'))} />
               <Row label="Minutes" x={displayStat(stat(a, 'minutes_played'))} y={displayStat(stat(b, 'minutes_played'))} />
@@ -164,9 +165,9 @@ function Comparison({ a, b }: { a: Player; b: Player }) {
                 <Row key={label} label={label} x={displayStat(x, normalized)} y={displayStat(y, normalized)} vx={x} vy={y} />)}
             </tbody>
           </table>
-          <p className="duel-note">Un tiret indique une donnée absente. {normalized && 'Seuls les buts, passes et cartons sont ramenés à 90 minutes.'}</p>
         </>
       )}
+      <p className="duel-note">« {MISSING} » signifie « non disponible ». {normalized && 'Seuls les buts, passes et cartons sont ramenés à 90 minutes.'}</p>
     </div>
   )
 }

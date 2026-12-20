@@ -28,7 +28,7 @@ export default function GlobeView() {
       <div className="globe-toolbar">
         <div>
           <h3>Carte des nationalités</h3>
-          <p>{isError ? 'Données indisponibles' : markers.length + ' profils localisés sur ' + (data?.players.length ?? '—')}</p>
+          <p>{isError ? 'Données indisponibles' : data ? markers.length + ' profils localisés sur ' + data.players.length : 'Localisation des profils…'}</p>
         </div>
         {webgl && <div className="globe-controls">
           <button className="btn" aria-label="Zoom avant" disabled={altitude <= .6} onClick={() => setAltitude(n => Math.max(.6,n - .4))}>

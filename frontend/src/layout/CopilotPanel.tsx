@@ -1,6 +1,7 @@
 import { Send, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../context/AppContext'
+import { formatAnalysis } from '../utils/typography'
 import './CopilotPanel.css'
 
 export default function CopilotPanel({open, onClose}: {open: boolean; onClose: () => void}) {
@@ -27,7 +28,7 @@ export default function CopilotPanel({open, onClose}: {open: boolean; onClose: (
       <div className="copilot-log" ref={messages} role="log">
         {copilotMessages.map(message => (
           <div key={message.id} className={message.role}>
-            {message.thinking ? 'Analyse en cours…' : message.content}
+            {message.thinking ? 'Analyse en cours…' : message.role === 'assistant' ? formatAnalysis(message.content) : message.content}
             {!!message.sources?.length && <small>{message.sources.join(' · ')}</small>}
           </div>
         ))}

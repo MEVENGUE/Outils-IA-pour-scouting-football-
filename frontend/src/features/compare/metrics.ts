@@ -1,5 +1,6 @@
 import type { Player } from '../../types/player'
 import { normalize } from '../../utils/profile.ts'
+import { MISSING } from '../../utils/typography.ts'
 
 type Stat = 'appearances' | 'minutes_played' | 'goals' | 'assists' | 'yellow_cards' | 'red_cards'
 
@@ -33,7 +34,7 @@ const totals = new Intl.NumberFormat('fr-FR')
 const rates = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export function displayStat(value: number | null, per90 = false) {
-  if (value === null) return '—'
+  if (value === null) return MISSING
   return (per90 ? rates : totals).format(value)
 }
 

@@ -14,7 +14,7 @@ export default function AuthorView() {
         <div className="author-hero-copy">
           <p className="author-kicker">Informations auteur</p>
           <h2>FRANCK MEVENGUE</h2>
-          <p className="author-role">Créateur &amp; développeur — X-SCOUT AI</p>
+          <p className="author-role">Créateur et développeur de X-SCOUT AI</p>
           <p className="author-bio">
             Plateforme intelligente de scouting footballistique combinant web scraping,
             intelligence artificielle et visualisation 3D pour l&apos;analyse de joueurs.
@@ -41,7 +41,7 @@ export default function AuthorView() {
           <li>Watchlist, comparaison de joueurs et centre documentaire</li>
         </ul>
         <p className="author-note">
-          Logo officiel du projet — source : dossier <code>Logo/</code> du dépôt GitHub.
+          Le logo officiel se trouve dans le dossier <code>Logo/</code> du dépôt GitHub.
         </p>
       </section>
     </div>

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, CalendarDays, Shield } from 'lucide-react'
 import type { Player } from '../../types/player'
 import { getInitials } from '../../utils/storage'
+import { fieldText, MISSING } from '../../utils/typography'
 import { countryName, formatDate, formatValue, positionName } from '../../utils/profile'
 import { transfermarktProfile } from './notes'
 import './PlayerProfileCard.css'
@@ -18,7 +19,7 @@ export default function PlayerProfileCard({ player, children }: { player: Player
     ['Taille', player.height],
     ['Poids', player.weight],
     ['Fin de contrat', player.contract_expires],
-  ].filter(([, value]) => value && value !== '—')
+  ].filter(([, value]) => fieldText(value) !== MISSING)
 
   return (
     <section className="player-profile card" aria-labelledby="profile-name">
@@ -47,7 +48,7 @@ export default function PlayerProfileCard({ player, children }: { player: Player
         </dl>
       )}
       <footer>
-        <span><CalendarDays size={15} aria-hidden /> {date === '—' ? 'Fiche non datée' : 'Données du ' + date}</span>
+        <span><CalendarDays size={15} aria-hidden /> {date === MISSING ? 'Fiche non datée' : 'Données du ' + date}</span>
         {source && (
           <a href={source.href} target="_blank" rel="noopener noreferrer">
             Voir sur Transfermarkt <ArrowUpRight size={14} aria-hidden />

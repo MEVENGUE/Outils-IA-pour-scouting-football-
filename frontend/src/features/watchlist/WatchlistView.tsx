@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext'
 import type { Player } from '../../types/player'
 import { countryName, formatDate, formatValue, matchesPlayer, parseValue, positionName } from '../../utils/profile'
 import { getInitials } from '../../utils/storage'
+import { fieldText, MISSING } from '../../utils/typography'
 import { stat } from '../compare/metrics'
 import { asCsv } from './csv'
 import './WatchlistView.css'
@@ -125,7 +126,7 @@ export default function WatchlistView() {
                     <button className="follow-name" onClick={() => openPlayer(p)}>
                       <span aria-hidden="true">{getInitials(p.name)}</span>
                       <span><strong>{p.name} <ArrowUpRight size={14} /></strong>
-                        <small>{[p.current_club, positionName(p), countryName(p.nationality)].filter(s => s && s !== '—').join(' · ')}</small>
+                        <small>{[p.current_club, positionName(p), countryName(p.nationality)].filter(s => fieldText(s) !== MISSING).join(' · ')}</small>
                       </span>
                     </button>
                     <div className="follow-market">

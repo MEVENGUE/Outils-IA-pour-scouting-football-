@@ -6,20 +6,21 @@ import { useQueryClient } from '@tanstack/react-query'
 import './ReportsView.css'
 import { useApp } from '../../context/AppContext'
 import { formatDate, countryName, positionName, formatValue } from '../../utils/profile'
+import { fieldText, formatAnalysis, MISSING } from '../../utils/typography'
 import { getPlayerNote, transfermarktProfile } from '../dashboard/notes'
 import type { Player } from '../../types/player'
 
 function facts(player: Player) {
   const lines = [
     'Date de la fiche : ' + formatDate(player.updated_at ?? player.created_at),
-    'Club : ' + (player.current_club ?? '—'),
+    'Club : ' + fieldText(player.current_club),
     'Nationalité : ' + countryName(player.nationality),
     'Poste : ' + positionName(player),
     'Valeur de marché estimée : ' + formatValue(player.market_value),
   ]
   if (player.stats_available === true) {
     lines.push('Statistiques · ' + [player.stats_season, player.stats_source].filter(Boolean).join(' · '),
-      'Matchs : ' + (player.appearances ?? '—') + '   Buts : ' + (player.goals ?? '—') + '   Passes décisives : ' + (player.assists ?? '—'))
+      'Matchs : ' + (player.appearances ?? MISSING) + '   Buts : ' + (player.goals ?? MISSING) + '   Passes décisives : ' + (player.assists ?? MISSING))
   } else lines.push('Statistiques de match indisponibles.')
   const source = transfermarktProfile(player.source_transfermarkt)
   if (source) lines.push('Source : ' + source.href)
@@ -32,8 +33,9 @@ export default function ReportsView() {
   const [include, setInclude] = useState(false)
   const cache = useQueryClient()
   const reportKey = ['report', player?.id, player?.updated_at]
-  const [analysis, setAnalysis] = useState(() =>
+  const [rawAnalysis, setAnalysis] = useState(() =>
     cache.getQueryData<string>(reportKey) ?? (player?.report_generated_at ? player.scouting_report ?? '' : ''))
+  const analysis = formatAnalysis(rawAnalysis)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!player) return <section className="card empty-state">

@@ -27,7 +27,7 @@ La vidéo et les captures suivantes montrent la version précédente. La nouvell
 
 <p align="center">
   <video src="docs/assets/x-scout-demo.mp4" width="920" autoplay loop muted playsinline controls>
-    Votre navigateur ne supporte pas la lecture vidéo — <a href="docs/assets/x-scout-demo.mp4">télécharger la démo</a>.
+    Votre navigateur ne peut pas lire cette vidéo. <a href="docs/assets/x-scout-demo.mp4">Télécharger la démo</a>.
   </video>
 </p>
 
@@ -40,11 +40,11 @@ La vidéo et les captures suivantes montrent la version précédente. La nouvell
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/assets/02-player-dashboard.png" alt="Dashboard joueur — profil, stats et graphiques" />
+      <img src="docs/assets/02-player-dashboard.png" alt="Profil, statistiques et graphiques du joueur" />
       <p align="center"><strong>Dashboard joueur</strong><br/>Profil complet, KPIs et courbes de performance</p>
     </td>
     <td width="50%">
-      <img src="docs/assets/03-globe-intelligence.png" alt="Globe 3D Intelligence — cartographie des nationalités" />
+      <img src="docs/assets/03-globe-intelligence.png" alt="Carte des nationalités sur le globe 3D" />
       <p align="center"><strong>Globe 3D Intelligence</strong><br/>Cartographie interactive des joueurs indexés</p>
     </td>
   </tr>
@@ -63,7 +63,7 @@ La vidéo et les captures suivantes montrent la version précédente. La nouvell
 <p align="center">
   <img src="docs/assets/01-home-dashboard.png" alt="Vue d’ensemble X-SCOUT AI" width="920" />
   <br/>
-  <strong>Shell applicatif</strong> — sidebar, recherche globale, copilot IA et bandeau d’insights temps réel
+  <strong>Interface</strong> · Menu latéral, recherche globale, copilote IA et indicateurs en temps réel
 </p>
 
 ---
@@ -87,13 +87,13 @@ La vidéo et les captures suivantes montrent la version précédente. La nouvell
 
 ```mermaid
 flowchart TB
-  subgraph Client["Frontend — React 19 + Vite"]
+  subgraph Client["Frontend (React 19 + Vite)"]
     UI[AppShell / Sidebar / Copilot]
     RQ[React Query]
     GLOBE[Globe 3D]
   end
 
-  subgraph API["Backend — FastAPI"]
+  subgraph API["Backend (FastAPI)"]
     REST[REST API]
     AI[OpenAI Integration]
     DB[(SQLite players.db)]
@@ -125,9 +125,9 @@ flowchart TB
 
 ## 🛠️ Stack technique
 
-**Backend** — FastAPI · SQLite · BeautifulSoup · requests
+**Backend** · FastAPI · SQLite · BeautifulSoup · requests
 
-**Frontend** — React 19 · TypeScript · Vite 6 · TanStack Query · Framer Motion · Recharts · Lucide · jsPDF · pdf.js · react-globe.gl
+**Frontend** · React 19 · TypeScript · Vite 6 · TanStack Query · Framer Motion · Recharts · Lucide · jsPDF · pdf.js · react-globe.gl
 
 ---
 
@@ -208,13 +208,13 @@ npm run build
 | `OPENAI_API_KEY` | Backend (`.env` ou Railway) | Rapports IA, copilote et analyse documentaire |
 | `VITE_API_URL` | Frontend (`.env` ou Vercel) | URL du backend (ex. `https://votre-api.railway.app`) |
 
-**Backend** — créer `.env` à la racine :
+Pour le **backend**, créer `.env` à la racine du dépôt.
 
 ```env
 OPENAI_API_KEY=sk-...
 ```
 
-**Frontend** — créer `frontend/.env.local` :
+Pour le **frontend**, créer `frontend/.env.local`.
 
 ```env
 VITE_API_URL=http://127.0.0.1:8000
@@ -247,7 +247,7 @@ curl http://127.0.0.1:8000/health
 | **Comparer** | Valeurs et performances disponibles de deux profils |
 | **Statistiques** | Indicateurs disponibles par joueur |
 | **Documents** | Analyse de documents sur demande |
-| **À propos** | FRANCK MEVENGUE — créateur du projet |
+| **À propos** | FRANCK MEVENGUE, créateur du projet |
 
 ---
 
@@ -288,7 +288,7 @@ Outils-IA-pour-scouting-football-/
 | `POST` | `/players/{id}/report` | Génération IA à partir de la fiche en base, réutilisée jusqu’à son actualisation |
 | `POST` | `/ai` | Proxy Copilot / analyse documentaire |
 
-**Exemple — scrape joueur**
+**Exemple de recherche d’un joueur en ligne**
 
 ```bash
 curl -X POST http://127.0.0.1:8000/scrape-player \
@@ -302,12 +302,12 @@ Documentation interactive : `/docs`
 
 ## 🎨 Pipeline de données
 
-1. **Normalisation du nom** — comparaison locale sans distinction de casse ou d’accents
-2. **Transfermarkt** — profil, club, valeur marchande, photo  
-3. **Stats saison** — statistiques publiques de Transfermarkt si accessibles.
+1. La **normalisation du nom** permet de comparer les noms sans tenir compte de la casse ni des accents.
+2. **Transfermarkt** fournit le profil, le club, la valeur marchande et la photo.
+3. Les **statistiques de la saison** proviennent de Transfermarkt quand elles sont accessibles.
 4. **FBref** intervient si les données sont accessibles.
-5. **Wikipedia / Wikidata** — identité et, si disponibles, matchs et buts de championnat avec saison.
-6. **OpenAI** — analyse sur demande uniquement
+5. **Wikipédia et Wikidata** complètent l’identité du joueur et, si possible, les matchs et buts par saison de championnat.
+6. **OpenAI** génère une analyse sur demande uniquement.
 
 ---
 
@@ -318,7 +318,7 @@ Documentation interactive : `/docs`
 | Backend inaccessible | Vérifier port `8000`, utiliser `python3` si `python` absent |
 | Frontend sans données | Contrôler `VITE_API_URL` et CORS backend |
 | OpenAI `unconfigured` | Définir `OPENAI_API_KEY` dans `.env` |
-| Scraping lent / timeout | Transfermarkt peut limiter — réessayer après quelques secondes |
+| Scraping lent / timeout | Transfermarkt peut limiter les requêtes. Réessayer après quelques secondes. |
 | Stats manquantes | Vérifier logs `stats_source` dans la réponse API |
 | DB corrompue | Sauvegarder et diagnostiquer la base de travail dans `data/`. Préserver l’archive de démarrage. |
 
@@ -336,10 +336,10 @@ Documentation interactive : `/docs`
 ## 👨‍💻 Auteur
 
 <p align="center">
-  <img src="docs/assets/06-author.png" alt="Informations auteur — FRANCK MEVENGUE" width="640" />
+  <img src="docs/assets/06-author.png" alt="Présentation de FRANCK MEVENGUE" width="640" />
 </p>
 
-**FRANCK MEVENGUE** — Créateur & développeur de X-SCOUT AI
+**FRANCK MEVENGUE**, créateur et développeur de X-SCOUT AI
 
 [![GitHub](https://img.shields.io/badge/GitHub-MEVENGUE-181717?style=flat-square&logo=github)](https://github.com/MEVENGUE/Outils-IA-pour-scouting-football-)
 

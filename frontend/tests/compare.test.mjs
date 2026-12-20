@@ -6,7 +6,7 @@ import { asCsv } from '../src/features/watchlist/csv.ts'
 test('Un zéro vérifié est conservé, une valeur indisponible ne devient pas un zéro', () => {
   const player = { stats_available: true, goals: 0, assists: null }
   assert.equal(displayStat(stat(player, 'goals')), '0')
-  assert.equal(displayStat(performance(player, false).contributions), '—')
+  assert.equal(displayStat(performance(player, false).contributions), 'N/D')
   assert.equal(stat({ ...player, stats_available: false }, 'goals'), null)
   for (const goals of [NaN, Infinity, -1, 0.9, '0', undefined]) {
     assert.equal(stat({ goals }, 'goals'), null)

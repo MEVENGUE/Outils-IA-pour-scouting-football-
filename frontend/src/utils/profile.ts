@@ -1,4 +1,5 @@
 import type { Player } from '../types/player'
+import { fieldText, MISSING } from './typography.ts'
 
 const euro = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 
@@ -12,7 +13,7 @@ export function parseValue(value?: string | null): number | null {
 
 export function formatValue(value?: string | null) {
   const amount = parseValue(value)
-  if (amount === null) return value?.trim() || '—'
+  if (amount === null) return fieldText(value)
   if (amount >= 1e6) return euro.format(amount / 1e6) + ' M€'
   if (amount >= 1e3) return euro.format(amount / 1e3) + ' k€'
   return euro.format(amount) + ' €'
@@ -26,8 +27,8 @@ const countries: Record<string, string> = {
 }
 
 export function countryName(country?: string | null) {
-  if (country === 'Unknown') return '—'
-  return country?.trim() ? (countries[country.trim()] ?? country.trim()) : '—'
+  const label = fieldText(country)
+  return label === 'Unknown' ? MISSING : countries[label] ?? label
 }
 
 const positions: Record<string, string> = {
@@ -41,14 +42,14 @@ const positions: Record<string, string> = {
 
 export function positionName(player: Player) {
   const pos = player.position || player.position_tm || player.position_fbref
-  const label = pos?.split(' - ').pop()
-  return label ? (positions[label] ?? label) : '—'
+  const label = fieldText(pos?.split(' - ').pop())
+  return positions[label] ?? label
 }
 
 export function formatDate(date?: string | null) {
-  if (!date) return '—'
+  if (!date) return MISSING
   const value = new Date(date.slice(0, 10))
-  return Number.isNaN(value.valueOf()) ? '—' :
+  return Number.isNaN(value.valueOf()) ? MISSING :
     value.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
@@ -59,6 +60,6 @@ export function normalize(value?: string | null) {
 
 export function matchesPlayer(player: Player, query: string) {
   const text = normalize([player.name, player.current_club, player.nationality,
-    countryName(player.nationality), player.position, positionName(player)].join(' '))
+    countryName(player.nationality), player.position, positionName(player)].filter(v => v !== MISSING).join(' '))
   return normalize(query).split(' ').every(word => text.includes(word))
 }

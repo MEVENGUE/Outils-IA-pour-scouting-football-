@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext'
 import type { Player } from '../../types/player'
 import { formatDate, formatValue, matchesPlayer, parseValue } from '../../utils/profile'
 import { getInitials } from '../../utils/storage'
+import { fieldText, MISSING } from '../../utils/typography'
 import Tactics from './Tactics'
 import './SearchView.css'
 
@@ -38,7 +39,7 @@ function PlayerRow({ player, max }: { player: Player; max: number }) {
         <Kit player={player} />
         <span>{player.name}<small>{player.current_club ?? 'Club inconnu'}</small></span>
       </button>
-      <span className="sc-club">{player.current_club ?? '—'}</span>
+      <span className="sc-club">{fieldText(player.current_club)}</span>
       <span className="sc-value">
         {formatValue(player.market_value)}
         {amount !== null && max > 0 && <span className="sc-meter"><i style={{width: amount / max * 100 + '%'}} /></span>}
@@ -112,8 +113,8 @@ export default function SearchView() {
           <div className="sc-kicker">Base de joueurs</div>
           <h1>Explorer les joueurs</h1>
           <div className="sc-counters">
-            <span><b>{data ? players.length : '—'}</b> profils</span>
-            <span><b>{data ? clubs.length : '—'}</b> clubs</span>
+            <span><b>{data ? players.length : isPending ? '…' : MISSING}</b> profils</span>
+            <span><b>{data ? clubs.length : isPending ? '…' : MISSING}</b> clubs</span>
             <span><b>{watchlistIds.length}</b> suivis</span>
           </div>
         </div>
@@ -134,7 +135,7 @@ export default function SearchView() {
           {clubs.map(c => <option key={c}>{c}</option>)}
         </select>
         <select className="input" aria-label="Trier par" value={filters.sort} onChange={e => change({sort:e.target.value})}>
-          <option value="value">Valeur ↓</option><option value="name">Nom A–Z</option><option value="date">Plus récents</option>
+          <option value="value">Valeur ↓</option><option value="name">Nom de A à Z</option><option value="date">Plus récents</option>
         </select>
         <button className="btn btn-primary" disabled={loading} onClick={() => {
           if (!filters.query.trim()) { setHint(true); document.getElementById('player-search')?.focus() }
@@ -163,7 +164,7 @@ export default function SearchView() {
         <ul>{results.slice(0, limit).map(player => <PlayerRow key={player.id ?? player.name} player={player} max={max} />)}</ul>
         {results.length > limit && <button className="btn sc-more" onClick={() => setLimit(n => n + 25)}>Afficher la suite</button>}
       </div>}
-      {data && <p className="sc-legend">Les valeurs de marché et les clubs correspondent à la date de chaque fiche. Le tiret indique une donnée manquante.</p>}
+      {data && <p className="sc-legend">Les valeurs de marché et les clubs correspondent à la date de chaque fiche. « {MISSING} » signifie « non disponible ».</p>}
     </div>
   )
 }

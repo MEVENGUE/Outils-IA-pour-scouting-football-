@@ -4,6 +4,7 @@ import { analyzeDocumentText } from '../../api/ai'
 import { useApp } from '../../context/AppContext'
 import { extractTextFromFile } from '../../utils/storage'
 import type { StoredDocument } from '../../types/player'
+import { formatAnalysis } from '../../utils/typography'
 
 export default function DocumentCenterView() {
   const { documents, setDocuments, pushActivity, aiStatus } = useApp()
@@ -116,11 +117,11 @@ export default function DocumentCenterView() {
               <div style={{ color: 'var(--muted)', fontSize: '0.78rem', marginTop: '0.35rem' }}>
                 {new Date(doc.uploadedAt).toLocaleString()} · {(doc.size / 1024).toFixed(1)} Ko
               </div>
-              {doc.summary && <p style={{ marginTop: '0.65rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{doc.summary}</p>}
+              {doc.summary && <p style={{ marginTop: '0.65rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{formatAnalysis(doc.summary)}</p>}
               {doc.insights && doc.insights.length > 0 && (
                 <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.1rem' }}>
                   {doc.insights.map((insight) => (
-                    <li key={insight}>{insight}</li>
+                    <li key={insight}>{formatAnalysis(insight).replace(/^• /, '')}</li>
                   ))}
                 </ul>
               )}
