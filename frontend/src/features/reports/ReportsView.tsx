@@ -1,57 +1,81 @@
-import { jsPDF } from 'jspdf'
-import { Download } from 'lucide-react'
+import { makeReportPdf } from './pdf'
+import { Download, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { askCopilot } from '../../api/ai'
 import { useApp } from '../../context/AppContext'
+import { formatDate, countryName, positionName, formatValue } from '../../utils/profile'
+import { getPlayerNote, transfermarktProfile } from '../dashboard/notes'
+import type { Player } from '../../types/player'
+
+function facts(player: Player) {
+  const lines = [
+    'Date de la fiche : ' + formatDate(player.updated_at ?? player.created_at),
+    'Club : ' + (player.current_club ?? '—'),
+    'Nationalité : ' + countryName(player.nationality),
+    'Poste : ' + positionName(player),
+    'Valeur de marché estimée : ' + formatValue(player.market_value),
+  ]
+  if (player.stats_available === true) {
+    lines.push('Statistiques · ' + [player.stats_season, player.stats_source].filter(Boolean).join(' · '),
+      'Matchs : ' + (player.appearances ?? '—') + '   Buts : ' + (player.goals ?? '—') + '   Passes décisives : ' + (player.assists ?? '—'))
+  } else lines.push('Statistiques de match indisponibles.')
+  const source = transfermarktProfile(player.source_transfermarkt)
+  if (source) lines.push('Source : ' + source.href)
+  return lines.join('\n')
+}
 
 export default function ReportsView() {
-  const { player, aiStatus } = useApp()
+  const { player, aiStatus, setActiveView } = useApp()
+  const [include, setInclude] = useState(false)
+  const [analysis, setAnalysis] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!player) return <section className="card empty-state">
+    <p>Choisissez un joueur pour préparer son rapport.</p>
+    <button className="btn btn-primary" onClick={() => setActiveView('search')}>Explorer les joueurs</button>
+  </section>
 
-  const exportPdf = () => {
-    if (!player?.scouting_report) return
-    const doc = new jsPDF()
-    const lines = doc.splitTextToSize(player.scouting_report, 180)
-    doc.setFontSize(16)
-    doc.text(`X-SCOUT Report — ${player.name}`, 14, 20)
-    doc.setFontSize(11)
-    doc.text(lines, 14, 32)
-    doc.save(`xscout-${player.name.replace(/\s+/g, '-').toLowerCase()}.pdf`)
+  const note = getPlayerNote(player)
+  const report = [
+    facts(player),
+    analysis && 'Analyse IA à vérifier\n' + analysis,
+    include && note && 'Notes du recruteur\n' + note,
+  ].filter(Boolean).join('\n\n')
+
+  async function generate() {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await askCopilot('Prépare un rapport de recrutement qui sépare faits, données manquantes et pistes à vérifier sur le terrain.', player)
+      setAnalysis(result.content)
+    } catch { setError('Analyse IA indisponible. La fiche reste exportable en PDF.') }
+    finally { setBusy(false) }
   }
 
-  if (!player) {
-    return <div className="card empty-state">Search a player to generate an AI scouting report.</div>
+  async function exportPdf(name: string) {
+    try {
+      const pdf = await makeReportPdf(name, report)
+      pdf.save('xscout-' + name.replace(/[^\p{L}\p{N}]+/gu, '-') + '.pdf')
+    } catch { setError('Échec de la création du PDF. Réessayez.') }
   }
 
   return (
-    <div className="card view-card">
+    <section className="card view-card">
       <div className="view-header">
-        <div>
-          <h2>AI Scouting Report — {player.name}</h2>
-          <p>
-            Source: backend OpenAI integration {aiStatus === 'ready' ? '(active)' : '(limited)'}
-          </p>
-        </div>
+        <div><h2>Rapport · {player.name}</h2><p>Le PDF reprend l’aperçu ci-dessous.</p></div>
         <div className="view-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={exportPdf}
-            disabled={!player.scouting_report}
-          >
-            <Download size={16} /> Export PDF
-          </button>
+          <button className="btn" onClick={() => setActiveView('dashboard')}>Voir la fiche</button>
+          <button className="btn btn-primary" onClick={() => void exportPdf(player.name)}><Download size={16}/> Exporter en PDF</button>
         </div>
       </div>
-
-      {player.scouting_report ? (
-        <article style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, marginTop: '1rem', wordBreak: 'break-word' }}>
-          {player.scouting_report}
-        </article>
-      ) : (
-        <div className="empty-state" style={{ marginTop: '1rem' }}>
-          {aiStatus === 'unconfigured'
-            ? 'Configure OPENAI_API_KEY on the backend to generate reports.'
-            : 'Report unavailable for this player. Ask the AI Copilot to generate one.'}
-        </div>
-      )}
-    </div>
+      <article style={{ whiteSpace: 'pre-wrap', lineHeight: 1.9, overflowWrap: 'anywhere', paddingBlock: '1.5rem' }}>{report}</article>
+      {note && <label><input type="checkbox" checked={include} onChange={e => setInclude(e.target.checked)} /> Inclure mes notes dans le PDF</label>}
+      <hr style={{ marginBlock: '1.4rem', border: '1px solid var(--border)' }}/>
+      {aiStatus === 'ready' ? <>
+        <p>La génération transmet uniquement les données de la fiche à OpenAI. Les notes restent locales.</p>
+        <button className="btn" disabled={busy} onClick={generate}><Sparkles size={16}/>{busy ? 'Rédaction…' : 'Générer une analyse IA'}</button>
+      </> : <span style={{color:'var(--muted)'}}>L’analyse IA est indisponible. Le rapport est préparé localement.</span>}
+      {error && <p role="alert" className="error-banner">{error}</p>}
+    </section>
   )
 }

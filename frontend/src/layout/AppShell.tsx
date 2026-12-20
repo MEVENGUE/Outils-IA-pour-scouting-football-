@@ -39,7 +39,17 @@ export default function AppShell() {
 
   useEffect(() => {
     closeSidebar()
+    window.scrollTo(0, 0)
   }, [activeView, closeSidebar])
+
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const handle = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeSidebar()
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [sidebarOpen, closeSidebar])
 
   const renderView = () => {
     switch (activeView) {
@@ -82,13 +92,13 @@ export default function AppShell() {
           onMenuClick={() => setSidebarOpen(true)}
           onCopilotClick={() => setCopilotOpen(true)}
         />
-        <div className="app-content">
+        <main className="app-content" key={activeView}>
           <Suspense fallback={<ViewFallback />}>{renderView()}</Suspense>
-        </div>
+        </main>
         <InsightsStrip />
       </div>
       <CopilotPanel open={copilotOpen} onClose={closeCopilot} />
-      <MobileNav onOpenMenu={() => setSidebarOpen(true)} onOpenCopilot={() => setCopilotOpen(true)} />
+      <MobileNav onOpenMenu={() => setSidebarOpen(true)} />
     </div>
   )
 }

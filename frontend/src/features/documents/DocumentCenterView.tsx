@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { analyzeDocumentText } from '../../api/ai'
 import { useApp } from '../../context/AppContext'
-import { extractTextFromFile, saveStoredDocuments } from '../../utils/storage'
+import { extractTextFromFile } from '../../utils/storage'
 import type { StoredDocument } from '../../types/player'
 
 export default function DocumentCenterView() {
-  const { documents, setDocuments, pushActivity } = useApp()
+  const { documents, setDocuments, pushActivity, aiStatus } = useApp()
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -31,14 +31,12 @@ export default function DocumentCenterView() {
         status: 'analyzing',
       }
 
-      setDocuments((prev) => {
-        const next = [doc, ...prev]
-        saveStoredDocuments(next)
-        return next
-      })
+      setDocuments(prev => [doc, ...prev])
 
       try {
+        if (file.size > 10 * 1024 * 1024) throw new Error('Taille maximale de 10 Mo par fichier.')
         const text = await extractTextFromFile(file)
+        if (!text.trim()) throw new Error('Aucun texte lisible dans ce document.')
         const analysis = await analyzeDocumentText(file.name, text)
         setDocuments((prev) => {
           const next = prev.map((item) =>
@@ -51,17 +49,15 @@ export default function DocumentCenterView() {
                 }
               : item,
           )
-          saveStoredDocuments(next)
           return next
         })
-        pushActivity('Document analyzed', file.name)
+        pushActivity('Document analysé', file.name)
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Analysis failed'
+        const message = err instanceof Error ? err.message : 'Échec de l’analyse'
         setDocuments((prev) => {
           const next = prev.map((item) =>
             item.id === doc.id ? { ...item, status: 'error' as const, error: message } : item,
           )
-          saveStoredDocuments(next)
           return next
         })
         setError(message)
@@ -75,30 +71,30 @@ export default function DocumentCenterView() {
     <div className="card view-card--compact">
       <div className="view-header">
         <div>
-          <h2>Document Analysis Center</h2>
+          <h2>Analyse de documents</h2>
           <p>
-            Upload TXT, CSV, MD, or PDF. Analysis runs through the existing `/ai` backend proxy.
+            {aiStatus === 'ready' ? 'Le nom et les 12 000 premiers caractères des fichiers TXT, CSV, MD, JSON ou PDF sélectionnés seront transmis à OpenAI. Les résumés sont conservés dans le navigateur.' : 'Analyse IA indisponible. Consultez vos résumés enregistrés sur cet appareil.'}
           </p>
         </div>
-        <div className="view-actions">
+        {aiStatus === 'ready' && <div className="view-actions">
           <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
-            <Upload size={16} /> Upload
+            <Upload size={16} /> Analyser
             <input
               type="file"
               hidden
               multiple
               accept=".txt,.csv,.md,.json,.pdf"
-              onChange={(e) => onUpload(e.target.files)}
-              disabled={busy}
+              onChange={(e) => { void onUpload(e.target.files); e.target.value = '' }}
+              disabled={busy || aiStatus !== 'ready'}
             />
           </label>
-        </div>
+        </div>}
       </div>
 
       <input
         className="input"
         style={{ marginTop: '1rem' }}
-        placeholder="Search documents..."
+        placeholder="Rechercher un document…" aria-label="Rechercher un document"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -107,18 +103,18 @@ export default function DocumentCenterView() {
 
       <div className="list-stack">
         {filtered.length === 0 ? (
-          <div className="empty-state">No documents uploaded yet.</div>
+          <div className="empty-state">Aucun document trouvé.</div>
         ) : (
           filtered.map((doc) => (
             <div key={doc.id} className="card" style={{ padding: '0.85rem' }}>
               <div className="view-header" style={{ marginBottom: 0 }}>
                 <strong style={{ wordBreak: 'break-word' }}>{doc.name}</strong>
                 <span className={`badge ${doc.status === 'complete' ? 'success' : doc.status === 'error' ? 'warning' : ''}`}>
-                  {doc.status}
+                  {{complete:'Terminé', pending:'En attente', analyzing:'En cours', error:'Échec'}[doc.status]}
                 </span>
               </div>
               <div style={{ color: 'var(--muted)', fontSize: '0.78rem', marginTop: '0.35rem' }}>
-                {new Date(doc.uploadedAt).toLocaleString()} · {(doc.size / 1024).toFixed(1)} KB
+                {new Date(doc.uploadedAt).toLocaleString()} · {(doc.size / 1024).toFixed(1)} Ko
               </div>
               {doc.summary && <p style={{ marginTop: '0.65rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{doc.summary}</p>}
               {doc.insights && doc.insights.length > 0 && (
@@ -128,6 +124,7 @@ export default function DocumentCenterView() {
                   ))}
                 </ul>
               )}
+              <button className="btn" onClick={() => { const next = documents.filter(d => d.id !== doc.id); setDocuments(next) }}>Retirer le résumé</button>
               {doc.error && <div className="error-banner" style={{ marginTop: '0.65rem' }}>{doc.error}</div>}
             </div>
           ))

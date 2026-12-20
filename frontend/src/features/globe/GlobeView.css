@@ -1,8 +1,8 @@
 .globe-view {
-  min-height: calc(100vh - var(--topbar-height) - var(--insights-height) - 2rem);
+  min-height: calc(100dvh - var(--topbar-height) - 2rem);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .globe-view.fullscreen {
@@ -46,12 +46,12 @@
 
 .intel-globe {
   flex: 1;
-  min-height: 520px;
+  min-height: 420px;
 }
 
 @media (max-width: 900px) {
   .globe-view {
-    min-height: calc(100vh - var(--topbar-height) - var(--insights-height) - var(--mobile-nav-height) - 2rem);
+    min-height: calc(100dvh - var(--topbar-height) - var(--mobile-nav-height) - 2rem);
   }
 
   .intel-globe {

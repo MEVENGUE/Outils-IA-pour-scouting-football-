@@ -1,92 +1,53 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { fetchPlayers } from '../../api/players'
 import { countryCoords } from '../../utils/countryCoords'
+import { countryName } from '../../utils/profile'
 import './GlobeView.css'
 
 const IntelligenceGlobe = lazy(() => import('./IntelligenceGlobe'))
 
-function resolveCountryCoords(countryName?: string) {
-  if (!countryName) return null
-  if (countryCoords[countryName]) return countryCoords[countryName]
-  const normalized = countryName.toLowerCase().replace(/\s+/g, '')
-  const match = Object.entries(countryCoords).find(
-    ([key]) => key.toLowerCase().replace(/\s+/g, '') === normalized,
-  )
-  return match?.[1] ?? null
-}
-
 export default function GlobeView() {
-  const { player } = useApp()
+  const { player, openPlayer } = useApp()
   const [fullscreen, setFullscreen] = useState(false)
-  const { data } = useQuery({ queryKey: ['players-globe'], queryFn: () => fetchPlayers() })
-
-  const markers = useMemo(() => {
-    const points = (data?.players ?? [])
-      .map((p) => {
-        const coords = resolveCountryCoords(p.nationality)
-        if (!coords) return null
-        return {
-          lat: coords.lat,
-          lng: coords.lng,
-          name: p.name,
-          country: p.nationality ?? '',
-          club: p.current_club ?? '',
-        }
-      })
-      .filter(Boolean) as {
-      lat: number
-      lng: number
-      name: string
-      country: string
-      club: string
-    }[]
-
-    if (player?.nationality) {
-      const coords = resolveCountryCoords(player.nationality)
-      if (coords) {
-        points.unshift({
-          lat: coords.lat,
-          lng: coords.lng,
-          name: player.name,
-          country: player.nationality,
-          club: player.current_club ?? '',
-        })
-      }
-    }
-
-    return points
-  }, [data?.players, player])
-
+  const [altitude, setAltitude] = useState(2)
+  const [webgl] = useState(() => {
+    const ctx = document.createElement('canvas').getContext('webgl2')
+    ctx?.getExtension('WEBGL_lose_context')?.loseContext()
+    return Boolean(ctx)
+  })
+  const { data, isError } = useQuery({ queryKey: ['players'], queryFn: () => fetchPlayers() })
+  const markers = (data?.players ?? []).flatMap(p => {
+    const coords = p.nationality ? countryCoords[p.nationality] : null
+    return coords ? [{...coords, player: p}] : []
+  })
   return (
-    <div className={`globe-view card ${fullscreen ? 'fullscreen' : ''}`}>
+    <section className={`globe-view card ${fullscreen ? 'fullscreen' : ''}`}>
       <div className="globe-toolbar">
         <div>
-          <h3>3D Globe Intelligence</h3>
-          <p>{markers.length} live markers from backend database</p>
+          <h3>Carte des nationalités</h3>
+          <p>{isError ? 'Données indisponibles' : markers.length + ' profils localisés sur ' + (data?.players.length ?? '—')}</p>
         </div>
-        <div className="globe-controls">
-          <button type="button" className="btn" aria-label="Zoom in">
+        {webgl && <div className="globe-controls">
+          <button className="btn" aria-label="Zoom avant" disabled={altitude <= .6} onClick={() => setAltitude(n => Math.max(.6,n - .4))}>
             <ZoomIn size={16} />
           </button>
-          <button type="button" className="btn" aria-label="Zoom out">
+          <button className="btn" aria-label="Zoom arrière" disabled={altitude >= 4} onClick={() => setAltitude(n => Math.min(4,n + .4))}>
             <ZoomOut size={16} />
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setFullscreen((v) => !v)}
-            aria-label="Toggle fullscreen"
-          >
+          <button className="btn" onClick={() => setFullscreen(v => !v)} aria-label={fullscreen ? 'Réduire' : 'Agrandir'}>
             {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
-        </div>
+        </div>}
       </div>
-      <Suspense fallback={<div className="globe-loader skeleton" />}>
-        <IntelligenceGlobe markers={markers} focusPlayer={player} />
-      </Suspense>
-    </div>
+      {webgl ? <Suspense fallback={<div className="globe-loader skeleton" />}>
+        <IntelligenceGlobe markers={markers} focusPlayer={player} altitude={altitude} onSelect={openPlayer} />
+      </Suspense> : <p className="empty-state">WebGL indisponible sur cet appareil.</p>}
+      <div className="globe-toolbar">
+        {markers.map(({player:p}) => <button key={p.id} className="btn" onClick={() => openPlayer(p)}>{p.name} · {countryName(p.nationality)}</button>)}
+      </div>
+    </section>
   )
 }

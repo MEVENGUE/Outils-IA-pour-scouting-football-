@@ -1,22 +1,12 @@
 import type { Player, ScrapePlayerResponse } from '../types/player'
 import { apiFetch } from './client'
 
-export async function scrapePlayer(playerName: string): Promise<ScrapePlayerResponse> {
-  try {
-    return await apiFetch<ScrapePlayerResponse>('/scrape-player', {
-      method: 'POST',
-      body: JSON.stringify({ player_name: playerName }),
-    })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Erreur inconnue'
-    if (message.includes('404') || message.includes('Could not find')) {
-      const fallback = await apiFetch<{ player: Player }>(
-        `/player-by-name/${encodeURIComponent(playerName)}`,
-      )
-      return { player: fallback.player, ai_status: 'unconfigured' }
-    }
-    throw error
-  }
+export function scrapePlayer(playerName: string, signal?: AbortSignal) {
+  return apiFetch<ScrapePlayerResponse>('/scrape-player', {
+    method: 'POST',
+    body: JSON.stringify({ player_name: playerName }),
+    signal,
+  }, 90_000)
 }
 
 export async function fetchPlayerById(id: number) {
@@ -56,8 +46,8 @@ export async function fetchPlayerAnalytics(filters?: {
   const query = params.toString()
   return apiFetch<{
     total_players: number
-    average_goals: number
-    average_assists: number
+    average_goals: number | null
+    average_assists: number | null
     players: Player[]
   }>(`/analytics/player-stats${query ? `?${query}` : ''}`)
 }

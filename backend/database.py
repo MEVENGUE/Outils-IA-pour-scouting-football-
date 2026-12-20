@@ -1,7 +1,11 @@
 # Filename: backend/database.py
 # Description: Module centralisé pour toutes les opérations de base de données
 
+from contextlib import closing
+from pathlib import Path
+import re
 import sqlite3
+import unicodedata
 import os
 from typing import Optional, Dict, Any, List
 
@@ -18,10 +22,20 @@ else:
     # Développement local : utilise ./data
     BASE_DIR = os.path.join(os.path.dirname(__file__), '..', 'data')
 
-# Crée le répertoire si nécessaire
-os.makedirs(BASE_DIR, exist_ok=True)
-
 DB_PATH = os.path.join(BASE_DIR, DB_NAME)
+
+SEED_PATH = Path(__file__).resolve().parent / "scraping" / DB_NAME
+STAT_FIELDS = (
+    "goals", "assists", "appearances", "minutes_played", "yellow_cards", "red_cards",
+    "goals_per_match", "assists_per_match", "stats_season", "stats_source", "fbref_url",
+)
+
+
+def search_key(text: str | None) -> str:
+    """Normalise uniquement pour la recherche, sans altérer les noms affichés."""
+    normalized = unicodedata.normalize("NFKD", (text or "").casefold())
+    return "".join(char for char in normalized if char.isalnum())
+
 
 def get_db_connection():
     """Retourne une connexion à la base de données avec row_factory configuré."""
@@ -30,13 +44,33 @@ def get_db_connection():
     # check_same_thread=False est important avec FastAPI (multi-threading)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.create_function("search_key", 1, search_key, deterministic=True)
     return conn
+
 
 def init_db():
     """Initialise la base de données avec toutes les tables nécessaires."""
-    conn = get_db_connection()
-    cur = conn.cursor()
-    
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _create_tables(conn.cursor())
+        if not conn.execute("SELECT 1 FROM players LIMIT 1").fetchone() and SEED_PATH.is_file():
+            _import_archive(conn)
+
+
+def _import_archive(conn):
+    # La base historique n’est jamais ouverte en écriture. Les anciens zéros
+    # par défaut et les rapports générés à partir de ces zéros sont écartés.
+    fields = ("id, name, age, nationality, current_club, position, market_value, "
+              "height, weight, source_transfermarkt, image_url, created_at, updated_at")
+    with closing(sqlite3.connect(SEED_PATH.as_uri() + "?mode=ro", uri=True)) as archive:
+        rows = archive.execute(f"SELECT {fields} FROM players ORDER BY id")
+        placeholders = ", ".join("?" for _ in rows.description)
+        conn.executemany(
+            f"INSERT INTO players ({fields}, stats_available) VALUES ({placeholders}, 0)", rows
+        )
+
+
+def _create_tables(cur):
     # Table principale des joueurs avec colonnes étendues
     cur.execute("""
     CREATE TABLE IF NOT EXISTS players (
@@ -68,7 +102,7 @@ def init_db():
         updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
     """)
-    
+
     # Table pour l'historique des transferts
     cur.execute("""
     CREATE TABLE IF NOT EXISTS transfers (
@@ -84,7 +118,7 @@ def init_db():
         created_at TEXT
     )
     """)
-    
+
     # Table pour l'historique des valeurs de marché
     cur.execute("""
     CREATE TABLE IF NOT EXISTS market_value_history (
@@ -96,221 +130,129 @@ def init_db():
         created_at TEXT
     )
     """)
-    
-    # Ajoute les colonnes si elles n'existent pas (migration)
-    columns_to_add = [
-        'scouting_report', 'image_url', 'weight', 'yellow_cards', 
-        'red_cards', 'minutes_played', 'goals_per_match', 'assists_per_match',
-        'contract_expires', 'position_tm', 'position_fbref', 'created_at', 'updated_at'
-    ]
-    for col in columns_to_add:
-        try:
-            if col in ['goals_per_match', 'assists_per_match']:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} REAL")
-            elif col in ['yellow_cards', 'red_cards', 'minutes_played']:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} INTEGER")
-            elif col in ['created_at', 'updated_at']:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} TEXT DEFAULT CURRENT_TIMESTAMP")
-            else:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} TEXT")
-        except sqlite3.OperationalError:
-            pass  # La colonne existe déjà
-    
-    conn.commit()
-    conn.close()
+
+    # Sur une base déjà remplie, SQLite interdit l’ajout d’une colonne
+    # DEFAULT CURRENT_TIMESTAMP. Ne pas inventer la date des anciennes fiches.
+    columns = {row[1] for row in cur.execute("PRAGMA table_info(players)")}
+    additions = {
+        "age": "INTEGER", "nationality": "TEXT", "current_club": "TEXT", "position": "TEXT",
+        "market_value": "TEXT", "height": "TEXT", "source_transfermarkt": "TEXT",
+        "goals": "INTEGER", "assists": "INTEGER", "appearances": "INTEGER",
+        "scouting_report": "TEXT", "image_url": "TEXT", "weight": "TEXT",
+        "yellow_cards": "INTEGER", "red_cards": "INTEGER", "minutes_played": "INTEGER",
+        "goals_per_match": "REAL", "assists_per_match": "REAL", "contract_expires": "TEXT",
+        "position_tm": "TEXT", "position_fbref": "TEXT", "created_at": "TEXT", "updated_at": "TEXT",
+        "stats_available": "INTEGER", "stats_source": "TEXT", "stats_season": "TEXT",
+        "wikidata_qid": "TEXT", "fbref_url": "TEXT",
+    }
+    for column, kind in additions.items():
+        if column not in columns:
+            cur.execute(f"ALTER TABLE players ADD COLUMN {column} {kind}")
+
+
+def _player(row):
+    if row is None:
+        return None
+    player = dict(row)
+    if player["stats_available"] is not None:
+        player["stats_available"] = bool(player["stats_available"])
+    return player
+
 
 def save_player_to_db(player_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Insère ou met à jour les données d'un joueur avec gestion d'erreurs améliorée."""
-    if not player_data or not player_data.get('name'):
-        print("-> Données invalides pour la sauvegarde")
+    """Enregistre le profil et ses statistiques dans une seule transaction."""
+    if not player_data or not search_key(player_data.get("name")):
         return None
-    
-    try:
-        init_db()  # S'assure que la DB est initialisée
-        conn = get_db_connection()
-        cur = conn.cursor()
 
-        # On s'assure que toutes les colonnes existent
-        cur.execute("PRAGMA table_info(players)")
-        table_columns = {row[1] for row in cur.fetchall()}
-        
-        # Filtre les données pour ne garder que les colonnes existantes
-        valid_data = {k: v for k, v in player_data.items() if k in table_columns and v is not None}
-        
-        if not valid_data or 'name' not in valid_data:
-            print("-> Aucune donnée valide à sauvegarder")
-            conn.close()
-            return None
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(players)")}
+        columns -= {"id", "created_at", "updated_at"}
+        values = {k: v for k, v in player_data.items() if k in columns and v not in (None, "")}
+        previous = conn.execute(
+            "SELECT * FROM players WHERE source_transfermarkt = ? OR name = ? "
+            "ORDER BY (source_transfermarkt = ?) DESC LIMIT 1",
+            (values.get("source_transfermarkt"), values["name"], values.get("source_transfermarkt")),
+        ).fetchone()
 
-        player_name = valid_data['name']
-        cur.execute("SELECT * FROM players WHERE name = ? LIMIT 1", (player_name,))
-        existing_row = cur.fetchone()
+        # Le nom est unique dans les anciennes bases. En cas d’homonymie,
+        # mieux vaut refuser l’import que remplacer une autre fiche.
+        if previous:
+            before = re.search(r"/spieler/(\d+)", previous["source_transfermarkt"] or "")
+            after = re.search(r"/spieler/(\d+)", values.get("source_transfermarkt", ""))
+            if before and after and before[1] != after[1]:
+                return None
+            if (previous["wikidata_qid"] and values.get("wikidata_qid")
+                    and previous["wikidata_qid"] != values["wikidata_qid"]):
+                return None
 
-        if existing_row:
-            existing = dict(existing_row)
-            merged = {**existing}
-            for key, value in valid_data.items():
-                if key == 'id':
-                    continue
-                if value is not None and value != '':
-                    merged[key] = value
+        # Ne pas combiner deux saisons ou deux fournisseurs. Conserver les
+        # statistiques sourcées antérieures si le fournisseur est indisponible.
+        if values.get("stats_available"):
+            for key in STAT_FIELDS:
+                values.setdefault(key, None)
+        elif previous and previous["stats_available"]:
+            for key in (*STAT_FIELDS, "stats_available"):
+                values.pop(key, None)
+        elif values.get("stats_available") is False:
+            for key in STAT_FIELDS:
+                values[key] = None
 
-            update_cols = [k for k in merged.keys() if k not in ('id', 'name', 'created_at')]
-            if update_cols:
-                set_clause = ', '.join(f"{col} = ?" for col in update_cols)
-                if 'updated_at' in table_columns:
-                    set_clause += ", updated_at = CURRENT_TIMESTAMP"
-                values = [merged[col] for col in update_cols] + [player_name]
-                cur.execute(f"UPDATE players SET {set_clause} WHERE name = ?", values)
-        else:
-            columns = list(valid_data.keys())
-            placeholders = ', '.join('?' * len(columns))
-            columns_str = ', '.join(columns)
-            values = [valid_data[col] if valid_data[col] is not None else '' for col in columns]
-            cur.execute(
-                f"INSERT INTO players ({columns_str}) VALUES ({placeholders})",
-                values,
+        if previous:
+            player_id = previous["id"]
+            assignments = ", ".join(f"{key} = ?" for key in values)
+            conn.execute(
+                f"UPDATE players SET {assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (*values.values(), player_id),
             )
-
-        conn.commit()
-        
-        # Récupère le joueur sauvegardé
-        player_name = valid_data.get('name')
-        cur.execute("SELECT * FROM players WHERE name = ?", (player_name,))
-        row = cur.fetchone()
-        
-        if row:
-            saved_player = dict(row)
-            conn.close()
-            return saved_player
         else:
-            conn.close()
-            return None
-            
-    except sqlite3.Error as e:
-        print(f"Erreur DB lors de la sauvegarde de {player_data.get('name')}: {e}")
-        import traceback
-        print(f"Traceback DB: {traceback.format_exc()}")
-        if 'conn' in locals():
-            conn.close()
-        return None
-    except Exception as e:
-        print(f"Erreur inattendue lors de la sauvegarde: {e}")
-        import traceback
-        print(f"Traceback: {traceback.format_exc()}")
-        if 'conn' in locals():
-            conn.close()
-        return None
+            fields = ", ".join(values)
+            placeholders = ", ".join("?" for _ in values)
+            player_id = conn.execute(
+                f"INSERT INTO players ({fields}, created_at, updated_at) "
+                f"VALUES ({placeholders}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                tuple(values.values()),
+            ).lastrowid
+        return _player(conn.execute("SELECT * FROM players WHERE id = ?", (player_id,)).fetchone())
 
-def update_player_field(player_name: str, field: str, value: Any) -> bool:
-    """Met à jour un champ spécifique d'un joueur."""
-    if not player_name or not field:
-        return False
-    
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        
-        # Vérifie que la colonne existe
-        cur.execute("PRAGMA table_info(players)")
-        table_columns = {row[1] for row in cur.fetchall()}
-        
-        if field not in table_columns:
-            print(f"-> Colonne '{field}' n'existe pas dans la table players")
-            conn.close()
-            return False
-        
-        # Vérifie si la colonne updated_at existe avant de l'utiliser
-        if 'updated_at' in table_columns:
-            cur.execute(f"UPDATE players SET {field} = ?, updated_at = CURRENT_TIMESTAMP WHERE name = ?", 
-                       (value, player_name))
-        else:
-            cur.execute(f"UPDATE players SET {field} = ? WHERE name = ?", 
-                       (value, player_name))
-        
-        conn.commit()
-        conn.close()
-        return True
-    except Exception as e:
-        print(f"-> Erreur lors de la mise à jour de {field} pour {player_name}: {e}")
-        if 'conn' in locals():
-            conn.close()
-        return False
 
 def get_player_by_name(player_name: str) -> Optional[Dict[str, Any]]:
-    """Récupère un joueur par son nom (recherche exacte ou partielle)."""
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT * FROM players WHERE name = ? COLLATE NOCASE LIMIT 1",
-            (player_name.strip(),),
-        )
-        row = cur.fetchone()
-        if not row:
-            cur.execute(
-                "SELECT * FROM players WHERE name LIKE ? ORDER BY updated_at DESC LIMIT 1",
-                (f"%{player_name.strip()}%",),
-            )
-            row = cur.fetchone()
-        conn.close()
-        if row:
-            return dict(row)
+    key = search_key(player_name)
+    if not key:
         return None
-    except Exception as e:
-        print(f"Erreur lors de la récupération du joueur {player_name}: {e}")
-        if 'conn' in locals():
-            conn.close()
-        return None
+    with closing(get_db_connection()) as conn:
+        return _player(conn.execute(
+            "SELECT * FROM players WHERE instr(search_key(name), ?) > 0 "
+            "ORDER BY search_key(name) = ? DESC, updated_at DESC, id LIMIT 1",
+            (key, key),
+        ).fetchone())
+
 
 def get_player_by_id(player_id: int) -> Optional[Dict[str, Any]]:
-    """Récupère un joueur par son ID."""
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM players WHERE id = ?", (player_id,))
-        row = cur.fetchone()
-        conn.close()
-        if row:
-            return dict(row)
-        return None
-    except Exception as e:
-        print(f"Erreur lors de la récupération du joueur ID {player_id}: {e}")
-        if 'conn' in locals():
-            conn.close()
-        return None
+    with closing(get_db_connection()) as conn:
+        return _player(conn.execute("SELECT * FROM players WHERE id = ?", (player_id,)).fetchone())
+
 
 def list_players(filters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-    """Récupère la liste des joueurs avec filtres optionnels."""
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        
-        query = "SELECT * FROM players WHERE 1=1"
-        params = []
-        
-        if filters:
-            if filters.get('name'):
-                query += " AND name LIKE ?"
-                params.append(f"%{filters['name']}%")
-            if filters.get('country'):
-                query += " AND nationality = ?"
-                params.append(filters['country'])
-            if filters.get('position'):
-                query += " AND position = ?"
-                params.append(filters['position'])
-            if filters.get('max_age'):
-                query += " AND age <= ?"
-                params.append(filters['max_age'])
-        
-        cur.execute(query, tuple(params))
-        rows = cur.fetchall()
-        conn.close()
-        
-        return [dict(row) for row in rows]
-    except Exception as e:
-        print(f"Erreur lors de la récupération de la liste des joueurs: {e}")
-        if 'conn' in locals():
-            conn.close()
-        return []
+    filters = filters or {}
+    conditions, params = [], []
+    for field, column in (("name", "name"), ("country", "nationality"), ("position", "position")):
+        if filters.get(field):
+            key = search_key(filters[field])
+            if not key:
+                return []
+            conditions.append(f"instr(search_key({column}), ?) > 0" if field != "country"
+                              else "search_key(nationality) = ?")
+            params.append(key)
+    for field, condition in (("max_age", "age <= ?"), ("min_goals", "goals >= ?"),
+                             ("min_assists", "assists >= ?")):
+        if filters.get(field) is not None:
+            if field.startswith("min_"):
+                conditions.append("stats_available = 1")
+            conditions.append(condition)
+            params.append(filters[field])
 
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute("SELECT * FROM players" + where + " ORDER BY updated_at DESC, id", params)
+        return [_player(row) for row in rows]

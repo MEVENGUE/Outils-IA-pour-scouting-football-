@@ -1,67 +1,41 @@
-import { Menu, Search, Sparkles } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { ChevronRight, Menu, Search, Sparkles } from 'lucide-react'
+import { useEffect } from 'react'
 import { useApp } from '../context/AppContext'
-import { fetchPlayers } from '../api/players'
+import { NAV_ITEMS } from '../config/navigation'
 import './TopBar.css'
 
 interface TopBarProps {
-  onMenuClick?: () => void
-  onCopilotClick?: () => void
+  onMenuClick: () => void
+  onCopilotClick: () => void
 }
 
 export default function TopBar({ onMenuClick, onCopilotClick }: TopBarProps) {
-  const { searchPlayer, loading, setActiveView } = useApp()
-  const [query, setQuery] = useState('')
-  const { data: playersData } = useQuery({
-    queryKey: ['players-count'],
-    queryFn: () => fetchPlayers(),
-  })
+  const { activeView, setActiveView } = useApp()
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault()
-    await searchPlayer(query)
-    setActiveView('dashboard')
-  }
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        event.preventDefault()
+        document.getElementById('quick-search')?.click()
+      }
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [])
 
   return (
-    <header className="topbar glass">
-      <button
-        type="button"
-        className="topbar-menu-btn"
-        aria-label="Ouvrir le menu"
-        onClick={onMenuClick}
-      >
-        <Menu size={20} />
-      </button>
-      <form className="topbar-search" onSubmit={onSubmit}>
-        <Search size={18} className="topbar-search-icon" />
-        <input
-          className="input topbar-input"
-          placeholder="Search players, clubs, leagues..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <kbd className="topbar-kbd">⌘ K</kbd>
-        <button className="btn btn-primary topbar-submit" type="submit" disabled={loading}>
-          <Search size={16} className="topbar-submit-icon" aria-hidden />
-          <span className="topbar-submit-label">Search</span>
-        </button>
-      </form>
-      <div className="topbar-meta">
-        <span>
-          Real-time database:{' '}
-          <strong>{playersData?.players.length ?? '—'}</strong> players indexed
-        </span>
-      </div>
-      <button
-        type="button"
-        className="topbar-copilot-btn"
-        aria-label="Ouvrir AI Copilot"
-        onClick={onCopilotClick}
-      >
-        <Sparkles size={18} />
-      </button>
+    <header className="topbar">
+      <button className="icon-btn menu-toggle" aria-label="Ouvrir le menu" onClick={onMenuClick}><Menu size={20} /></button>
+      <img className="mobile-logo" src="/x-scout.svg" alt="X-SCOUT" width="30" />
+      <div className="crumb"><span>Espace de recrutement</span><ChevronRight size={14} />{NAV_ITEMS.find(n => n.id === activeView)?.title}</div>
+      <button id="quick-search" className="quick-search" aria-label="Rechercher un joueur" onClick={() => {
+        if (activeView === 'search') document.getElementById('player-search')?.focus()
+        else {
+          document.body.dataset.focusSearch = 'true'
+          setActiveView('search')
+        }
+      }}><Search size={16} /><span>Rechercher</span><kbd>Ctrl K</kbd></button>
+      <button className="btn copilot-toggle" onClick={onCopilotClick}><Sparkles size={16} /> Copilote</button>
     </header>
   )
 }

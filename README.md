@@ -4,16 +4,16 @@
 
 ![X-SCOUT Logo](Logo/X-scout%20logo.jpg)
 
-**Football Intelligence OS — scouting augmenté par IA, données live et visualisation 3D**
+**Recrutement football · profils datés, suivi, notes et comparaison**
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![OpenAI](https://img.shields.io/badge/OpenAI-GPT--4o--mini-412991?style=for-the-badge&logo=openai&logoColor=white)](https://openai.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 
-Interface premium inspirée des outils d’analyse professionnels (Palantir, Hudl, Wyscout) — pensée pour les recruteurs, analystes et passionnés de data football.
+X-SCOUT permet de rechercher un joueur, de comparer les fiches et de préparer un rapport de recrutement même sans accès à OpenAI.
 
 [🚀 Démarrage rapide](#-démarrage-rapide) · [🎬 Démo](#-démo-vidéo) · [📸 Captures](#-aperçu-de-linterface) · [⚙️ Configuration](#-configuration) · [🔌 API](#-api-endpoints)
 
@@ -22,6 +22,8 @@ Interface premium inspirée des outils d’analyse professionnels (Palantir, Hud
 ---
 
 ## 🎬 Démo vidéo
+
+La vidéo et les captures suivantes montrent la version précédente. La nouvelle interface démarre dans **Explorer**.
 
 <p align="center">
   <video src="docs/assets/x-scout-demo.mp4" width="920" autoplay loop muted playsinline controls>
@@ -70,14 +72,14 @@ Interface premium inspirée des outils d’analyse professionnels (Palantir, Hud
 
 | Capacité | Ce que vous obtenez |
 |----------|---------------------|
-| **Recherche intelligente** | Normalisation des noms (accents, fautes), matching Transfermarkt, exclusion des équipes réserves |
-| **Stats live** | Buts, passes, matchs via API Transfermarkt `ceapi` (+ fallback FBref) |
+| **Recherche intelligente** | Filtrage local par nom, club, pays ou poste, puis ajout explicite par nom |
+| **Statistiques** | Buts, passes, matchs via API Transfermarkt `ceapi` (+ fallback FBref) |
 | **IA Copilot** | Chat contextuel sur le joueur actif, rapports scouting structurés |
 | **Globe 3D** | Visualisation géographique fluide (react-globe.gl / Three.js) |
-| **Watchlist & Compare** | Suivi de cibles et comparaison radar / barres |
+| **Watchlist & Compare** | Suivi local, comparaison de deux profils, export CSV |
 | **Document Center** | Analyse de PDF/texte côté client + enrichissement via `/ai` |
 | **Talent Discovery** | Exploration de la base SQLite indexée |
-| **UX premium** | Dark glass UI, Framer Motion, Recharts, React Query |
+| **UX premium** | Navigation responsive en français, raccourci Ctrl+K, React Query |
 
 ---
 
@@ -123,7 +125,7 @@ flowchart TB
 
 ## 🛠️ Stack technique
 
-**Backend** — FastAPI · SQLite · BeautifulSoup · curl_cffi / cloudscraper · OpenAI SDK
+**Backend** — FastAPI · SQLite · BeautifulSoup · curl_cffi / cloudscraper · requests
 
 **Frontend** — React 19 · TypeScript · Vite 6 · TanStack Query · Framer Motion · Recharts · Lucide · jsPDF · pdf.js · react-globe.gl
 
@@ -133,9 +135,9 @@ flowchart TB
 
 ### Prérequis
 
-- Python **3.8+**
-- Node.js **18+**
-- Clé API OpenAI ([platform.openai.com](https://platform.openai.com/api-keys))
+- Python **3.10+**
+- Node.js **24** (version testée)
+- Pour les seules fonctions IA, une clé API OpenAI ([platform.openai.com](https://platform.openai.com/api-keys))
 
 ### 1. Cloner le dépôt
 
@@ -149,7 +151,8 @@ cd Outils-IA-pour-scouting-football-
 ```bash
 cd backend
 pip install -r requirements.txt
-cp ../.env.example ../.env   # puis éditez OPENAI_API_KEY
+# Facultatif pour les fonctions IA uniquement
+cp ../.env.example ../.env
 python3 -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -168,9 +171,31 @@ Application : [http://localhost:5173](http://localhost:5173)
 
 ### 4. Premier test
 
-1. Ouvrir l’app dans le navigateur  
-2. Rechercher `Kylian Mbappe` (sans accent — la normalisation corrige)  
-3. Explorer le **Dashboard**, le **Globe 3D**, les **AI Reports** et le **Copilot**
+1. Ouvrir **Explorer**, saisir `mbappe` puis appuyer sur Entrée pour consulter la fiche unique.
+2. Marquer deux joueurs avec l’étoile. Dans **Joueurs suivis**, les sélectionner pour comparer leurs profils ou exporter la liste au format CSV.
+3. Ajouter une observation sur une fiche et ouvrir **Rapport**. Le PDF ne reprend les notes que si la case correspondante est cochée.
+
+Une base vide est initialisée avec les sept fiches du 11 décembre 2025 de `backend/scraping/players.db`. Ces données sont historiques. Le club et la valeur de marché sont ceux de la fiche. Les statistiques non vérifiables restent à `null`. Une base contenant déjà des joueurs est conservée. Le bouton **Ajouter un joueur** ouvre une fiche connue ou demande un import externe, selon le nom saisi et la disponibilité des sources.
+
+Les notes, les résumés de documents et le suivi sont propres au navigateur. Les notes ne sont pas envoyées à l’IA. L’analyse d’un document transmet à OpenAI son nom et les 12 000 premiers caractères extraits. Les rapports locaux ne nécessitent aucune clé.
+
+### Tests
+
+Depuis la racine, dans deux terminaux distincts.
+
+```bash
+cd backend
+python -m pip install -r requirements-test.txt
+python -m pytest -q
+```
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run lint
+npm run build
+```
 
 ---
 
@@ -180,7 +205,7 @@ Application : [http://localhost:5173](http://localhost:5173)
 
 | Variable | Où | Description |
 |----------|-----|-------------|
-| `OPENAI_API_KEY` | Backend (`.env` ou Railway) | Rapports IA, copilot, enrichissement |
+| `OPENAI_API_KEY` | Backend (`.env` ou Railway) | Rapports IA, copilote et analyse documentaire |
 | `VITE_API_URL` | Frontend (`.env` ou Vercel) | URL du backend (ex. `https://votre-api.railway.app`) |
 
 **Backend** — créer `.env` à la racine :
@@ -210,15 +235,15 @@ curl http://127.0.0.1:8000/health
 
 | Vue | Description |
 |-----|-------------|
-| **Search Players** | Recherche globale et chargement de profil |
-| **Dashboard** | Fiche joueur, KPIs, graphiques Recharts, watchlist |
-| **3D Globe Intelligence** | Carte mondiale des joueurs en base |
-| **AI Reports** | Rapport scouting + export PDF |
-| **Watchlist** | Joueurs suivis (localStorage) |
-| **Compare Players** | Comparaison visuelle de deux profils |
-| **Talent Discovery** | Parcours de la base indexée |
-| **Document Analysis** | Upload PDF/texte et analyse IA |
-| **Informations auteur** | FRANCK MEVENGUE — créateur du projet |
+| **Explorer** | Recherche locale, filtre club, tri et ajout de joueurs |
+| **Fiche joueur** | Profil, source, statistiques disponibles et notes |
+| **Carte 3D** | Nationalités connues et accès aux fiches |
+| **Rapports** | Synthèse factuelle, export PDF et analyse IA facultative |
+| **Joueurs suivis** | Sélection locale, tri et export CSV |
+| **Comparer** | Valeurs et performances disponibles de deux profils |
+| **Statistiques** | Indicateurs disponibles par joueur |
+| **Documents** | Analyse de documents sur demande |
+| **À propos** | FRANCK MEVENGUE — créateur du projet |
 
 ---
 
@@ -250,7 +275,7 @@ Outils-IA-pour-scouting-football-/
 | Méthode | Route | Rôle |
 |---------|-------|------|
 | `GET` | `/health` | Statut API, DB, OpenAI |
-| `POST` | `/scrape-player` | Scrape + enrichissement + rapport IA |
+| `POST` | `/scrape-player` | Import depuis les sources externes, sans appel IA |
 | `GET` | `/players` | Liste / filtres (nom, pays, poste, âge) |
 | `GET` | `/players/{id}` | Joueur par ID |
 | `GET` | `/player-by-name/{name}` | Recherche partielle |
@@ -272,12 +297,12 @@ Documentation interactive : `/docs`
 
 ## 🎨 Pipeline de données
 
-1. **Normalisation du nom** — correction accents / orthographe via heuristiques + OpenAI  
+1. **Normalisation du nom** — comparaison locale sans distinction de casse ou d’accents
 2. **Transfermarkt** — profil, club, valeur marchande, photo  
 3. **Stats saison** — API `ceapi/player/{id}/performance` (prioritaire)  
 4. **FBref** — fallback si disponible (curl_cffi / cloudscraper)  
 5. **Wikipedia / Wikidata** — enrichissement biographique  
-6. **OpenAI** — rapport scouting structuré + réponses Copilot  
+6. **OpenAI** — analyse sur demande uniquement
 
 ---
 
@@ -290,7 +315,7 @@ Documentation interactive : `/docs`
 | OpenAI `unconfigured` | Définir `OPENAI_API_KEY` dans `.env` |
 | Scraping lent / timeout | Transfermarkt peut limiter — réessayer après quelques secondes |
 | Stats manquantes | Vérifier logs `stats_source` dans la réponse API |
-| DB corrompue | Supprimer `scraping/players.db` — recréée au prochain scrape |
+| DB corrompue | Sauvegarder et diagnostiquer la base de travail dans `data/`. Préserver l’archive de démarrage. |
 
 ---
 

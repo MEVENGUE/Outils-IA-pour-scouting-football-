@@ -1,51 +1,21 @@
 .insights-strip {
-  height: var(--insights-height);
-  display: flex;
-  align-items: center;
-  padding: 0 1rem;
-  border-top: 1px solid var(--border);
-  overflow: hidden;
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  pointer-events: none;
+  z-index: 20;
 }
-
-.insights-empty {
-  color: var(--muted);
-  font-size: 0.85rem;
+.insights-strip span {
+  display: block;
+  background: #d7ffe9;
+  color: #0a3623;
+  font-size: .82rem;
+  font-weight: 600;
+  padding: .8rem 1rem;
+  border-radius: 12px;
+  max-width: min(320px, 85vw);
+  overflow-wrap: anywhere;
+  box-shadow: 0 5px 30px #0004;
+  animation: notice 2.8s forwards;
 }
-
-.insights-track {
-  display: flex;
-  gap: 0.75rem;
-  overflow-x: auto;
-  width: 100%;
-}
-
-.insight-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
-  white-space: nowrap;
-  font-size: 0.78rem;
-}
-
-.insight-chip strong {
-  color: var(--primary-soft);
-}
-
-.insight-chip time {
-  color: var(--muted);
-}
-
-@media (max-width: 900px) {
-  .insights-strip {
-    padding: 0 0.65rem;
-  }
-
-  .insight-chip {
-    font-size: 0.72rem;
-    padding: 0.4rem 0.7rem;
-  }
-}
+@keyframes notice { 0%, 85% { opacity: 1 } 100% { opacity: 0; visibility: hidden } }
+@media (max-width: 900px) { .insights-strip { bottom: calc(80px + env(safe-area-inset-bottom)) } }

@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { askCopilot } from '../api/ai'
-import { scrapePlayer } from '../api/players'
+import { useSystemHealth } from '../hooks/useSystemHealth'
+import { normalize } from '../utils/profile'
+import { fetchPlayers, scrapePlayer } from '../api/players'
 import { AppContext } from './AppContext'
-import { getStoredDocuments, getWatchlistIds, toggleWatchlistId } from '../utils/storage'
+import { getStoredDocuments, getWatchlistIds, saveStoredDocuments, saveWatchlistIds } from '../utils/storage'
 import type {
   ActivityEvent,
   AiStatus,
@@ -20,24 +22,19 @@ const queryClient = new QueryClient({
 })
 
 function AppStateProvider({ children }: { children: ReactNode }) {
-  const [activeView, setActiveView] = useState<AppView>('dashboard')
+  const [activeView, navigate] = useState<AppView>('search')
+  const pending = useRef<AbortController | null>(null)
+  const { data: health, isError } = useSystemHealth()
   const [player, setPlayer] = useState<Player | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [aiStatus, setAiStatus] = useState<AiStatus>('unconfigured')
+  const aiStatus: AiStatus = !isError && health?.openai === 'configured' ? 'ready' : 'unconfigured'
   const [compareA, setCompareA] = useState<Player | null>(null)
   const [compareB, setCompareB] = useState<Player | null>(null)
   const [watchlistIds, setWatchlistIds] = useState<number[]>(() => getWatchlistIds())
   const [activities, setActivities] = useState<ActivityEvent[]>([])
   const [documents, setDocuments] = useState<StoredDocument[]>(() => getStoredDocuments())
-  const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content:
-        'X-SCOUT AI Copilot prêt. Recherchez un joueur puis posez vos questions scouting, marché, comparaison ou projection.',
-    },
-  ])
+  const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([])
   const [copilotLoading, setCopilotLoading] = useState(false)
 
   const pushActivity = useCallback((label: string, playerName?: string) => {
@@ -52,50 +49,88 @@ function AppStateProvider({ children }: { children: ReactNode }) {
     ])
   }, [])
 
-  const searchPlayer = useCallback(
-    async (name: string) => {
-      if (!name.trim()) {
-        setError('Veuillez entrer un nom de joueur')
-        return
+  const initialDocuments = useRef(documents)
+  useEffect(() => {
+    if (documents !== initialDocuments.current && !saveStoredDocuments(documents)) {
+      pushActivity('Résumés temporaires · stockage indisponible')
+    }
+  }, [documents, pushActivity])
+
+  const cancelSearch = useCallback(() => {
+    pending.current?.abort()
+    pending.current = null
+    setLoading(false)
+    setError(null)
+  }, [])
+
+  const setActiveView = useCallback((view: AppView) => {
+    cancelSearch()
+    navigate(view)
+  }, [cancelSearch])
+
+  const openPlayer = useCallback((profile: Player) => {
+    setPlayer(profile)
+    setActiveView('dashboard')
+    pushActivity('Fiche consultée', profile.name)
+  }, [pushActivity, setActiveView])
+
+  const comparePlayer = useCallback((profile: Player) => {
+    if (profile.id !== compareA?.id && profile.id !== compareB?.id) {
+      if (!compareA || compareB) {
+        setCompareA(profile)
+        setCompareB(null)
+      } else {
+        setCompareB(profile)
       }
-      setLoading(true)
-      setError(null)
-      try {
-        const result = await scrapePlayer(name.trim())
-        setPlayer(result.player)
-        setAiStatus(result.ai_status ?? 'unconfigured')
-        setCompareA((prev) => prev ?? result.player)
-        pushActivity('Profil chargé', result.player.name)
-        setActiveView('dashboard')
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Erreur de recherche'
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          setError('La recherche a expiré. Réessayez.')
-        } else {
-          setError(message)
-        }
-      } finally {
+    }
+    setActiveView('compare')
+  }, [compareA, compareB, setActiveView])
+
+  const searchPlayer = useCallback(async (name: string) => {
+    cancelSearch()
+    if (!normalize(name)) {
+      setError('Saisissez un nom de joueur.')
+      return
+    }
+    const controller = new AbortController()
+    pending.current = controller
+    setLoading(true)
+    try {
+      const { players } = await queryClient.fetchQuery({
+        queryKey: ['players'], queryFn: () => fetchPlayers(),
+      })
+      if (controller.signal.aborted) return
+      const local = players.find(p => normalize(p.name) === normalize(name))
+      if (local) return openPlayer(local)
+      const result = await scrapePlayer(name.trim(), controller.signal)
+      if (controller.signal.aborted) return
+      void queryClient.invalidateQueries({ queryKey: ['players'] })
+      openPlayer(result.player)
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : 'Recherche indisponible.')
+      }
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null
         setLoading(false)
       }
-    },
-    [pushActivity],
-  )
+    }
+  }, [cancelSearch, openPlayer])
 
-  const toggleWatchlist = useCallback(
-    (id: number) => {
-      const next = toggleWatchlistId(id)
-      setWatchlistIds(next)
-      pushActivity(next.includes(id) ? 'Ajouté à la watchlist' : 'Retiré de la watchlist')
-    },
-    [pushActivity],
-  )
+  const toggleWatchlist = useCallback((id: number) => {
+    const next = watchlistIds.includes(id) ? watchlistIds.filter(x => x !== id) : [...watchlistIds, id]
+    setWatchlistIds(next)
+    if (!saveWatchlistIds(next)) pushActivity('Suivi temporaire · stockage indisponible')
+    else pushActivity(next.includes(id) ? 'Joueur ajouté au suivi' : 'Joueur retiré du suivi')
+  }, [watchlistIds, pushActivity])
 
   const sendCopilotMessage = useCallback(
     async (content: string) => {
       const userMessage: CopilotMessage = {
         id: `u-${Date.now()}`,
         role: 'user',
-        content,
+        content: player ? player.name + ' · ' + content : content,
       }
       const thinkingId = `t-${Date.now()}`
       setCopilotMessages((prev) => [
@@ -115,7 +150,6 @@ function AppStateProvider({ children }: { children: ReactNode }) {
               role: 'assistant',
               content: answer,
               sources,
-              confidence: player?.stats_available ? 0.86 : 0.72,
             }),
         )
         pushActivity('Analyse IA générée', player?.name)
@@ -142,6 +176,9 @@ function AppStateProvider({ children }: { children: ReactNode }) {
       error,
       aiStatus,
       searchPlayer,
+      openPlayer,
+      comparePlayer,
+      cancelSearch,
       compareA,
       compareB,
       setCompareA,
@@ -159,11 +196,15 @@ function AppStateProvider({ children }: { children: ReactNode }) {
     }),
     [
       activeView,
+      setActiveView,
       player,
       loading,
       error,
       aiStatus,
       searchPlayer,
+      openPlayer,
+      comparePlayer,
+      cancelSearch,
       compareA,
       compareB,
       watchlistIds,

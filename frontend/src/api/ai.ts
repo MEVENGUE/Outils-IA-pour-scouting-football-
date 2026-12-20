@@ -13,11 +13,12 @@ export async function askCopilot(
         club: player.current_club,
         position: player.position,
         market_value: player.market_value,
-        goals: player.goals,
-        assists: player.assists,
-        appearances: player.appearances,
+        goals: player.stats_available === true ? player.goals : null,
+        assists: player.stats_available === true ? player.assists : null,
+        appearances: player.stats_available === true ? player.appearances : null,
         stats_season: player.stats_season,
-        scouting_report: player.scouting_report,
+        updated_at: player.updated_at,
+        stats_available: player.stats_available,
       })}`
     : 'Aucun joueur sélectionné.'
 
@@ -33,18 +34,19 @@ export async function askCopilot(
         {
           role: 'system',
           content:
-            'Tu es X-SCOUT AI Copilot, expert en scouting football. Réponds en français, de façon structurée et professionnelle. Utilise uniquement les données fournies; indique clairement si une information manque.',
+            'Tu es X-SCOUT AI Copilot, expert en scouting football. Réponds en français, de façon structurée et professionnelle. Utilise uniquement les données fournies, indique clairement si une information manque.',
         },
         { role: 'system', content: systemContext },
         { role: 'user', content: prompt },
       ],
     }),
-  })
+  }, 90_000)
 
   const content = response.choices?.[0]?.message?.content?.trim() ?? ''
-  const sources = ['OpenAI', 'X-SCOUT Database']
+  if (!content) throw new Error('L’assistant n’a renvoyé aucun texte.')
+  const sources = player ? ['Fiche X-SCOUT'] : []
   if (player?.stats_source) sources.push(player.stats_source)
-  if (player?.source_transfermarkt) sources.push('Transfermarkt')
+  if (player?.source_transfermarkt) sources.push('Données archivées de Transfermarkt')
 
   return { content, sources }
 }
@@ -73,17 +75,18 @@ export async function analyzeDocumentText(
         },
       ],
     }),
-  })
+  }, 90_000)
 
   const raw = response.choices?.[0]?.message?.content?.trim() ?? ''
+  if (!raw) throw new Error('Aucun résumé reçu.')
   try {
     const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim()) as {
       summary?: string
       insights?: string[]
     }
     return {
-      summary: parsed.summary ?? raw,
-      insights: parsed.insights ?? [],
+      summary: typeof parsed.summary === 'string' ? parsed.summary : raw,
+      insights: Array.isArray(parsed.insights) ? parsed.insights.filter(i => typeof i === 'string') : [],
     }
   } catch {
     return { summary: raw, insights: [] }

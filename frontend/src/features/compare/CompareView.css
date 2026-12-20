@@ -1,0 +1,130 @@
+.duel {
+  --second: #89cfff;
+  display: grid;
+  gap: 1.15rem;
+  grid-template-columns: minmax(0,1fr);
+  font-size: .88rem;
+}
+
+.duel-pair {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: stretch;
+}
+
+.duel .duel-swap {
+  padding: .6rem;
+  align-self: center;
+  border-radius: 50%;
+}
+
+.duel-player {
+  --side: var(--primary);
+  padding: clamp(.85rem,2vw,1.35rem);
+  background-image: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--side) 9%, transparent), transparent 80%);
+}
+
+.duel-player[data-side="B"] { --side: var(--second); }
+.duel-player label { display: grid; gap: .7rem; }
+.duel-player label span {
+  color: var(--side);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.duel-player select.input {
+  min-width: 0;
+  color-scheme: dark;
+  background-color: var(--surface);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.duel-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  margin-top: 1rem;
+}
+
+.duel-identity > span {
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+  color: var(--side);
+  background: color-mix(in srgb, var(--side) 12%, transparent);
+  font-weight: 700;
+}
+
+.duel-identity button:not(.btn) {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: .4rem 0;
+  color: inherit;
+  display: grid;
+  gap: .2rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.duel-identity strong { font-size: 1.08rem; }
+.duel-identity button:hover strong { color: var(--side); }
+.duel-identity small, .duel-note { color: var(--muted); }
+.duel-identity .btn { padding: .6rem; }
+.duel-identity .btn[aria-pressed=true] { color: var(--primary); }
+.duel-detail { padding: clamp(.9rem, 2vw, 1.5rem); }
+.duel-detail table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.duel-detail caption, .duel-stats h3 { font-size: 1rem; text-align: left; font-weight: 650; margin: 0; }
+.duel-detail caption { margin-bottom: .8rem; }
+.duel-detail th, .duel-detail td {
+  padding: .85rem .25rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.duel-detail th { font-size: .8rem; color: var(--muted); font-weight: 500; }
+.duel-detail tbody tr { border-top: 1px solid var(--border); }
+.duel-detail tr > :first-child { text-align: left; --side: var(--primary); }
+.duel-detail tr > :last-child { text-align: right; --side: var(--second); }
+.duel-detail thead th:not(:nth-child(2)) { color: var(--side); font-weight: 650; }
+.duel-detail td span {
+  display: block;
+  background: var(--side);
+  height: 4px;
+  margin-top: .5rem;
+  border-radius: 4px;
+}
+
+.duel-detail td:last-child span { margin-left: auto; }
+.duel-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  margin: .6rem 0 1rem;
+  padding-top: 1.25rem;
+}
+
+.duel-stats .btn { padding: .55rem .85rem; font-size: .8rem; }
+.duel-stats .btn + .btn { margin-left: .4rem; }
+.duel-stats .btn[aria-pressed=true] { color: var(--primary); border-color: currentColor; }
+.duel-warning { color: var(--warning); }
+.duel-help { display: grid; justify-items: center; gap: .8rem; padding: 1.4rem; color: var(--muted); text-align: center; }
+.duel-note { font-size: .8rem; margin-bottom: 0; }
+
+@media (max-width: 690px) {
+  .duel-pair { grid-template-columns: minmax(0,1fr); gap: .4rem; }
+  .duel .duel-swap { justify-self: center; transform: rotate(90deg); }
+  .duel-identity { margin-top: .5rem; }
+  .duel-detail table { font-size: .8rem; }
+  .duel-detail th { font-size: .75rem; }
+}

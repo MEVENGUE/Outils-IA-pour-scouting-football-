@@ -8,35 +8,41 @@ export function getWatchlistIds(): number[] {
     const raw = localStorage.getItem(WATCHLIST_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw) as number[]
-    return Array.isArray(parsed) ? parsed : []
+    return Array.isArray(parsed) ? [...new Set(parsed.filter(id => Number.isSafeInteger(id) && id > 0))] : []
   } catch {
     return []
   }
 }
 
 export function saveWatchlistIds(ids: number[]) {
-  localStorage.setItem(WATCHLIST_KEY, JSON.stringify(ids))
-}
-
-export function toggleWatchlistId(id: number): number[] {
-  const current = getWatchlistIds()
-  const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
-  saveWatchlistIds(next)
-  return next
+  try {
+    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(ids))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function getStoredDocuments(): StoredDocument[] {
   try {
     const raw = localStorage.getItem(DOCS_KEY)
     if (!raw) return []
-    return JSON.parse(raw) as StoredDocument[]
+    const docs: StoredDocument[] = JSON.parse(raw)
+    return Array.isArray(docs) ? docs.filter(d => d && typeof d.name === 'string').map(d =>
+      d.status === 'analyzing' ? { ...d, status: 'error', error: 'Analyse interrompue.' } : d,
+    ) : []
   } catch {
     return []
   }
 }
 
 export function saveStoredDocuments(docs: StoredDocument[]) {
-  localStorage.setItem(DOCS_KEY, JSON.stringify(docs))
+  try {
+    localStorage.setItem(DOCS_KEY, JSON.stringify(docs))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function getInitials(name: string): string {
@@ -48,10 +54,11 @@ export function getInitials(name: string): string {
     .join('')
 }
 
-export function countryCodeFromName(country?: string): string | null {
+export function countryCodeFromName(country?: string | null): string | null {
   if (!country) return null
   const map: Record<string, string> = {
     France: 'fr',
+    Egypt: 'eg',
     Spain: 'es',
     England: 'gb',
     Germany: 'de',

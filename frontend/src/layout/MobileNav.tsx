@@ -1,14 +1,13 @@
-import { Menu, Sparkles } from 'lucide-react'
+import { Menu } from 'lucide-react'
 import { MOBILE_NAV_ITEMS } from '../config/navigation'
 import { useApp } from '../context/AppContext'
 import './MobileNav.css'
 
 interface MobileNavProps {
   onOpenMenu: () => void
-  onOpenCopilot: () => void
 }
 
-export default function MobileNav({ onOpenMenu, onOpenCopilot }: MobileNavProps) {
+export default function MobileNav({ onOpenMenu }: MobileNavProps) {
   const { activeView, setActiveView, watchlistIds } = useApp()
 
   return (
@@ -32,10 +31,6 @@ export default function MobileNav({ onOpenMenu, onOpenCopilot }: MobileNavProps)
           </button>
         )
       })}
-      <button type="button" className="mobile-nav-item" onClick={onOpenCopilot} aria-label="Ouvrir AI Copilot">
-        <Sparkles size={20} />
-        <span>Copilot</span>
-      </button>
       <button type="button" className="mobile-nav-item" onClick={onOpenMenu} aria-label="Ouvrir le menu">
         <Menu size={20} />
         <span>Menu</span>

@@ -1,26 +1,27 @@
 :root {
-  --bg: #050505;
-  --surface: #0b0b0b;
-  --card: #101010;
-  --border: rgba(255, 255, 255, 0.08);
-  --primary: #ff2d2d;
-  --primary-soft: #ff5c5c;
-  --accent: #ff8a8a;
-  --success: #00d26a;
-  --warning: #ffb020;
-  --danger: #ff3d57;
-  --text: #f5f5f5;
-  --muted: #9ca3af;
-  --radius: 20px;
-  --sidebar-width: 280px;
-  --copilot-width: 380px;
-  --topbar-height: 72px;
-  --insights-height: 56px;
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #314741 var(--bg);
+  --bg: #090f10;
+  --surface: #0e1617;
+  --card: #10191a;
+  --border: #ffffff17;
+  --primary: #70f5b5;
+  --primary-soft: #92ffd1;
+  --accent: #94cdfd;
+  --success: #70f5b5;
+  --warning: #ffd48c;
+  --danger: #ff8291;
+  --text: #f0f6f5;
+  --muted: #9aadae;
+  --radius: 16px;
+  --sidebar-width: 226px;
+  --topbar-height: 68px;
   --mobile-nav-height: 64px;
   --bp-tablet: 1024px;
   --bp-mobile: 900px;
   --bp-phone: 640px;
-  --glow: 0 0 40px rgba(255, 45, 45, 0.15);
+  --glow: 0 0 0 3px #70f5b514;
   font-family: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
@@ -42,6 +43,7 @@ body {
 }
 
 button,
+select,
 input,
 textarea {
   font: inherit;
@@ -69,7 +71,7 @@ textarea {
 }
 
 .glass {
-  background: rgba(16, 16, 16, 0.72);
+  background: #10191aef;
   backdrop-filter: blur(24px);
   border: 1px solid var(--border);
 }
@@ -106,7 +108,7 @@ textarea {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.65rem 1rem;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text);
@@ -115,13 +117,15 @@ textarea {
 }
 
 .btn:hover {
-  border-color: rgba(255, 45, 45, 0.45);
+  border-color: #70f5b55c;
   box-shadow: var(--glow);
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--primary), #b01010);
-  border-color: rgba(255, 45, 45, 0.5);
+  background: var(--primary);
+  color: #042116;
+  font-weight: 650;
+  border-color: #70f5b58c;
 }
 
 .btn-primary:disabled {
@@ -132,7 +136,7 @@ textarea {
 .input {
   width: 100%;
   padding: 0.85rem 1rem;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.03);
   color: var(--text);
@@ -140,7 +144,7 @@ textarea {
 
 .input:focus {
   outline: none;
-  border-color: rgba(255, 45, 45, 0.5);
+  border-color: #70f5b58c;
   box-shadow: var(--glow);
 }
 
@@ -152,8 +156,34 @@ textarea {
 
 .error-banner {
   padding: 0.85rem 1rem;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 61, 87, 0.35);
   background: rgba(255, 61, 87, 0.08);
   color: #ff8a98;
+}
+
+body { font-size: .9rem; line-height: 1.5 }
+h1, h2, h3 { font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; letter-spacing: -.035em; line-height: 1.22 }
+a { color: var(--primary) }
+button { color: inherit; cursor: pointer }
+button:disabled, .btn:disabled { opacity: .5; cursor: not-allowed }
+button, .input { min-width: 0 }
+.btn, .input { font-size: .84rem; line-height: 1.45; min-height: 42px }
+.btn-primary:enabled:hover { background: #98ffcf }
+.input::placeholder { color: #93a6a8 }
+select.input { cursor: pointer; padding: .65rem .75rem; width: auto; min-width: 0; max-width: 100% }
+select option { background: var(--surface); color: var(--text) }
+.icon-btn {
+  display: inline-grid; place-items: center; padding: 0; color: var(--muted);
+  border-radius: 9px; width: 36px; height: 36px; background: none; border: 1px solid transparent;
+}
+.icon-btn:hover, .icon-btn[aria-pressed=true] { background: #70f5b510; color: var(--primary) }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
+dialog { background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 18px; max-width: calc(100vw - 24px) }
+dialog::backdrop { background: #010808ae; backdrop-filter: blur(6px) }
+body:has(dialog[open]) { overflow: hidden }
+@media (max-width: 640px) { input.input, textarea.input, select.input { font-size: 1rem } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important }
+  .skeleton { animation: none }
 }

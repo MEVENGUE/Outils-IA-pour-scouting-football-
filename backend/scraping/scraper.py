@@ -1,9 +1,5 @@
-# Filename: scraping/scraper.py
-# Description: Script de scraping amélioré pour collecter les données des joueurs à la demande avec enrichissement OpenAI.
-
 import requests
 from bs4 import BeautifulSoup
-import sqlite3
 import re
 import time
 import os
@@ -13,111 +9,11 @@ import difflib
 import unicodedata
 from datetime import date, datetime
 from urllib.parse import quote
-from dotenv import load_dotenv
 
-# Configuration de la base de données SQLite
-# Utilise maintenant le module centralisé depuis backend
-# Le DB_PATH local n'est utilisé que si le module centralisé n'est pas disponible
-# En production, le module centralisé gère le chemin correct (/app/data)
-DB_PATH = os.path.join(os.path.dirname(__file__), "players.db")
 
-# Import du module de base de données centralisé
+# Même base que l’API, y compris si le script est lancé directement.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-try:
-    from database import init_db, save_player_to_db as db_save_player_to_db, get_db_connection
-    USE_CENTRALIZED_DB = True
-except ImportError:
-    USE_CENTRALIZED_DB = False
-    print("-> Attention: Module database.py non trouvé, utilisation de la DB locale")
-
-def init_db_local():
-    """Fonction locale de fallback si le module centralisé n'est pas disponible."""
-    # S'assure que le répertoire existe
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    cur = conn.cursor()
-    
-    # Table principale des joueurs avec colonnes étendues
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS players (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT UNIQUE,
-        age INTEGER,
-        nationality TEXT,
-        current_club TEXT,
-        position TEXT,
-        market_value TEXT,
-        height TEXT,
-        weight TEXT,
-        goals INTEGER,
-        assists INTEGER,
-        appearances INTEGER,
-        yellow_cards INTEGER,
-        red_cards INTEGER,
-        minutes_played INTEGER,
-        goals_per_match REAL,
-        assists_per_match REAL,
-        contract_expires TEXT,
-        source_wikipedia TEXT,
-        source_transfermarkt TEXT,
-        scouting_report TEXT,
-        image_url TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-    
-    # Table pour l'historique des transferts
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS transfers (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        player_id INTEGER,
-        player_name TEXT,
-        from_club TEXT,
-        to_club TEXT,
-        transfer_date TEXT,
-        transfer_fee TEXT,
-        transfer_type TEXT,
-        season TEXT,
-        FOREIGN KEY (player_id) REFERENCES players(id),
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-    
-    # Table pour l'historique des valeurs de marché
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS market_value_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        player_id INTEGER,
-        player_name TEXT,
-        market_value TEXT,
-        date_recorded TEXT,
-        FOREIGN KEY (player_id) REFERENCES players(id),
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-    
-    # Ajoute les colonnes si elles n'existent pas (migration)
-    columns_to_add = [
-        'scouting_report', 'image_url', 'weight', 'yellow_cards', 
-        'red_cards', 'minutes_played', 'goals_per_match', 'assists_per_match',
-        'contract_expires', 'created_at', 'updated_at'
-    ]
-    for col in columns_to_add:
-        try:
-            if col in ['goals_per_match', 'assists_per_match']:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} REAL")
-            elif col in ['yellow_cards', 'red_cards', 'minutes_played']:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} INTEGER")
-            elif col in ['created_at', 'updated_at']:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
-            else:
-                cur.execute(f"ALTER TABLE players ADD COLUMN {col} TEXT")
-        except sqlite3.OperationalError:
-            pass  # La colonne existe déjà
-    
-    conn.commit()
-    conn.close()
+from database import init_db, save_player_to_db, STAT_FIELDS
 
 # En-tête User-Agent pour imiter un navigateur
 HEADERS = {
@@ -133,31 +29,6 @@ RESERVE_TEAM_PATTERN = re.compile(
     r"\b(II|III|IV|B|U\d{2}|Youth|Reserve|Academy|Amateurs|Juniors)\b",
     re.IGNORECASE,
 )
-
-def _load_env_files() -> None:
-    backend_dir = os.path.join(os.path.dirname(__file__), '..')
-    repo_root = os.path.join(backend_dir, '..')
-    for env_path in (
-        os.path.join(backend_dir, '.env'),
-        os.path.join(repo_root, '.env'),
-    ):
-        if os.path.isfile(env_path):
-            load_dotenv(env_path, override=False)
-
-_load_env_files()
-
-# Récupère la clé API depuis la variable d'environnement
-# Si la variable n'existe pas, utilise une valeur par défaut vide (à configurer)
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
-
-# Vérification que la clé API est configurée
-if not OPENAI_API_KEY:
-    print("⚠️  ATTENTION: OPENAI_API_KEY n'est pas configurée dans scraper.py!")
-    print("   Configurez-la via une variable d'environnement ou un fichier .env")
-
-def openai_available() -> bool:
-    return bool(OPENAI_API_KEY and OPENAI_API_KEY.strip())
 
 def _normalize_name_for_match(name: str) -> str:
     if not name:
@@ -184,14 +55,17 @@ def _is_reserve_team(label: str) -> bool:
 def _absolute_href(href: str, base: str = "https://www.transfermarkt.com") -> str:
     if not href:
         return ""
-    if href.startswith("http"):
+    if href.startswith(base + "/"):
         return href
-    return base + href
+    return base + href if href.startswith("/") else ""
 
 def _score_tm_candidate(link_text: str, href: str, query_name: str) -> float:
     if _is_reserve_team(link_text) or _is_reserve_team(href):
         return -1.0
     score = _name_similarity(link_text, query_name)
+    # Un patronyme seul doit correspondre à un mot entier du nom du joueur.
+    if _normalize_name_for_match(query_name) in _normalize_name_for_match(link_text).split():
+        score = max(score, 0.80)
     if score >= 0.95:
         score += 0.05
     return score
@@ -204,107 +78,23 @@ def _pick_best_tm_link(links, query_name: str) -> str | None:
         if not href:
             continue
         score = _score_tm_candidate(link_text, href, query_name)
-        if score >= 0.55:
-            candidates.append((score, _absolute_href(href)))
+        url = _absolute_href(href)
+        if url and _extract_tm_player_id(url) and score >= 0.80:
+            candidates.append((score, url))
     if not candidates:
         return None
     candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1]
-
-def normalize_player_name_with_openai(player_name):
-    """
-    Utilise OpenAI pour corriger et normaliser un nom de joueur mal écrit ou avec des accents.
-    Retourne le nom correct du joueur pour faciliter la recherche.
-    """
-    if not player_name or len(player_name.strip()) < 2:
-        return player_name
-
-    if not openai_available():
-        return player_name.strip()
-    
-    # Si le nom semble déjà correct (contient des lettres normales), on peut le garder tel quel
-    # Mais on va quand même demander à OpenAI de le normaliser pour être sûr
-    
-    try:
-        headers = {
-            "Authorization": f"Bearer {OPENAI_API_KEY}",
-            "Content-Type": "application/json"
-        }
-        
-        prompt = f"""Tu es un expert en football. Corrige et normalise ce nom de joueur de football (peut être mal écrit, avec des accents manquants ou incorrects, ou des fautes d'orthographe).
-
-Nom fourni: "{player_name}"
-
-IMPORTANT: 
-- Si c'est un surnom ou nom court connu (comme "Pedri", "Neymar", "Cristiano"), GARDE le surnom/nom court tel quel
-- Si c'est un nom complet mal écrit, corrige-le avec les accents et l'orthographe correcte
-- Utilise l'orthographe exacte et officielle du joueur tel qu'il apparaît sur Transfermarkt
-- Garde les accents et caractères spéciaux si nécessaire
-- Si le nom est ambigu (plusieurs joueurs possibles), retourne le nom le plus probable pour un joueur actuel et connu
-- Réponds UNIQUEMENT avec le nom (surnom si c'est un surnom, nom complet si c'est un nom complet), sans explication, sans guillemets, sans ponctuation supplémentaire
-
-Exemples:
-- "Kylian Mbappe" -> "Kylian Mbappé" (corrige l'accent)
-- "Lamine Yamal" -> "Lamine Yamal" (déjà correct)
-- "Pedri" -> "Pedri" (garde le surnom)
-- "Jude Bellingam" -> "Jude Bellingham" (corrige l'orthographe)
-- "Erling Haaland" -> "Erling Haaland" (déjà correct)
-- "Vinicius Junior" -> "Vinícius Júnior" (ajoute les accents)
-
-Nom normalisé:"""
-        
-        openai_body = {
-            "model": "gpt-4o-mini",
-            "messages": [
-                {"role": "system", "content": "Tu es un expert en football avec une connaissance approfondie des noms de joueurs actuels et historiques."},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.2,
-            "max_tokens": 50
-        }
-        
-        resp = requests.post(OPENAI_API_URL, json=openai_body, headers=headers, timeout=8)
-        resp.raise_for_status()
-        response_data = resp.json()
-        normalized_name = response_data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
-        
-        # Nettoie la réponse (enlève guillemets, points, etc.)
-        normalized_name = normalized_name.strip('"\'.,;!?()[]{}')
-        normalized_name = normalized_name.strip()
-        
-        # Si OpenAI a retourné quelque chose de valide et différent, on l'utilise
-        if normalized_name and len(normalized_name) > 1 and normalized_name.lower() != player_name.lower():
-            print(f"-> Nom normalisé par OpenAI: '{player_name}' -> '{normalized_name}'")
-            return normalized_name
-        elif normalized_name and len(normalized_name) > 1:
-            # Même si similaire, on garde la version normalisée d'OpenAI
-            return normalized_name
-        else:
-            # Si OpenAI n'a pas retourné de résultat valide, on garde le nom original
-            return player_name
-            
-    except requests.exceptions.Timeout:
-        print(f"-> Timeout OpenAI pour la normalisation de '{player_name}', utilisation du nom original")
-        return player_name
-    except Exception as e:
-        print(f"-> Erreur lors de la normalisation OpenAI de '{player_name}': {e}")
-        return player_name
+    # Ne pas choisir arbitrairement entre deux homonymes.
+    best = {url for score, url in candidates if score == candidates[0][0]}
+    return best.pop() if len(best) == 1 else None
 
 def get_player_page_url(player_name, site):
     """Trouve l'URL de la page du joueur sur Transfermarkt avec recherche améliorée."""
     if site == "transfermarkt":
         try:
-            normalized_name = (
-                normalize_player_name_with_openai(player_name)
-                if openai_available()
-                else player_name.strip()
-            )
-            clean_name = normalized_name.strip()
-            search_url = (
-                "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche"
-                f"?query={clean_name.replace(' ', '+')}"
-            )
-            resp = requests.get(search_url, headers=HEADERS, timeout=10)
+            clean_name = player_name.strip()
+            search_url = "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche"
+            resp = requests.get(search_url, params={"query": clean_name}, headers=HEADERS, timeout=10)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, 'html.parser')
 
@@ -427,7 +217,7 @@ def scrape_transfermarkt(url: str):
         # --- 2) Header classique ---
         name_elem = soup.select_one("h1.data-header__headline")
         if name_elem and not data.get("name"):
-            data["name"] = _clean_text(name_elem.get_text(strip=True).split("#")[0])
+            data["name"] = re.sub(r"^#\d+\s*", "", name_elem.get_text(" ", strip=True))
 
         mv_elem = soup.select_one(".data-header__market-value-wrapper")
         if mv_elem:
@@ -479,7 +269,7 @@ def scrape_transfermarkt(url: str):
             if any(x in label for x in ["height", "größe", "taille"]):
                 if content:
                     data["height"] = content.replace(",", ".")
-        
+
         # --- 4) Stats "header" (souvent présent) ---
         # Sur beaucoup de profils, TM affiche dans le header des stats du type Matches/Goals/Assists
         # Ça évite tes regex/tableaux instables.
@@ -502,7 +292,7 @@ def scrape_transfermarkt(url: str):
 
         _parse_tm_performance_stats(soup, data)
 
-        if data.get("appearances") or data.get("goals") or data.get("assists"):
+        if _has_stats(data):
             data["stats_source"] = "transfermarkt"
 
         print(
@@ -559,13 +349,13 @@ def _parse_tm_performance_stats(soup: BeautifulSoup, data: dict) -> None:
 
                 header = headers[index] if index < len(headers) else ''
                 if any(term in header for term in ['spiele', 'matches', 'appearances', 'matchs', 'games']):
-                    if not data.get('appearances'):
+                    if data.get('appearances') is None:
                         data['appearances'] = num
                 elif any(term in header for term in ['tore', 'goals', 'buts']):
-                    if not data.get('goals'):
+                    if data.get('goals') is None:
                         data['goals'] = num
                 elif any(term in header for term in ['vorlagen', 'assists', 'passes']):
-                    if not data.get('assists'):
+                    if data.get('assists') is None:
                         data['assists'] = num
 
 def _extract_tm_player_id(tm_url: str | None) -> str | None:
@@ -629,33 +419,31 @@ def fetch_tm_ceapi_stats(player_id: str) -> dict | None:
         if not isinstance(competitions, list) or not competitions:
             return None
 
-        totals = {
-            "appearances": 0,
-            "goals": 0,
-            "assists": 0,
-            "minutes_played": 0,
-            "yellow_cards": 0,
-            "red_cards": 0,
-        }
+        # Une statistique absente dans une compétition rend le total inconnu.
         season_label = competitions[0].get("nameSeason")
+        rows = [c for c in competitions if c.get("nameSeason") == season_label]
 
-        for competition in competitions:
-            totals["appearances"] += int(competition.get("gamesPlayed") or 0)
-            totals["goals"] += int(competition.get("goalsScored") or 0)
-            totals["assists"] += int(competition.get("assists") or 0)
-            totals["minutes_played"] += int(competition.get("minutesPlayed") or 0)
-            totals["yellow_cards"] += int(competition.get("yellowCards") or 0)
-            totals["red_cards"] += (
-                int(competition.get("redCards") or 0)
-                + int(competition.get("secondYellowCards") or 0)
-            )
+        def total(*fields):
+            values = [row.get(field) for row in rows for field in fields]
+            if any(not str(value).strip().isdigit() for value in values):
+                return None
+            return sum(int(value) for value in values)
 
-        if totals["appearances"] <= 0 and totals["goals"] <= 0 and totals["assists"] <= 0:
+        totals = {
+            "appearances": total("gamesPlayed"),
+            "goals": total("goalsScored"),
+            "assists": total("assists"),
+            "minutes_played": total("minutesPlayed"),
+            "yellow_cards": total("yellowCards"),
+            "red_cards": total("redCards", "secondYellowCards"),
+        }
+        if not _has_stats(totals):
             return None
 
-        if totals["appearances"] > 0:
-            totals["goals_per_match"] = round(totals["goals"] / totals["appearances"], 3)
-            totals["assists_per_match"] = round(totals["assists"] / totals["appearances"], 3)
+        if totals["appearances"]:
+            for field in ("goals", "assists"):
+                if totals[field] is not None:
+                    totals[f"{field}_per_match"] = round(totals[field] / totals["appearances"], 3)
 
         totals["stats_source"] = "transfermarkt_ceapi"
         totals["stats_season"] = season_label
@@ -685,7 +473,7 @@ def fetch_player_statistics(
     fb_stats = fbref_stats_for_player(player_name, season=season, club_hint=club_hint)
     if fb_stats:
         fb_stats["stats_source"] = "fbref"
-        fb_stats["stats_season"] = fb_stats.get("fbref_season") or season
+        fb_stats["stats_season"] = fb_stats.get("fbref_season") or None
         fb_stats["stats_available"] = True
         print(
             f"-> Stats FBref: {fb_stats.get('goals')}G {fb_stats.get('assists')}A "
@@ -757,12 +545,12 @@ def scrape_fbref_stats(player_name: str, season: str = "2024-2025", tm_club: str
     1) Recherche le joueur sur FBref
     2) Ouvre la page joueur
     3) Prend les stats "Standard" de la saison demandée, sinon la ligne la plus récente (max minutes)
-    
+
     Args:
         player_name: Nom du joueur à rechercher
         season: Saison à rechercher (format "2024-2025")
         tm_club: Club du joueur depuis Transfermarkt (pour mieux matcher en cas d'ambiguïté)
-    
+
     Returns:
         dict: Dictionnaire avec les stats (goals, assists, appearances, minutes_played, position_fbref)
     """
@@ -948,9 +736,9 @@ def fbref_scrape_standard(player_url: str, season: str | None = None, club_hint:
 
         def to_int(cell):
             if not cell:
-                return 0
+                return None
             t = cell.get_text(strip=True).replace(",", "")
-            return int(t) if t.isdigit() else 0
+            return int(t) if t.isdigit() else None
 
         mp_i = to_int(mp)
         gls_i = to_int(gls)
@@ -959,7 +747,7 @@ def fbref_scrape_standard(player_url: str, season: str | None = None, club_hint:
         squad_txt = squad.get_text(" ", strip=True) if squad else ""
 
         # score: priorité saison demandée, sinon minutes
-        score = mins_i
+        score = mins_i or 0
         if season and season_txt == season:
             score += 1_000_000  # force la saison courante
         if club_hint and club_hint.lower() in squad_txt.lower():
@@ -991,14 +779,12 @@ def fbref_stats_for_player(player_name: str, season: str | None = None, club_hin
     )
 
     for candidate in candidates[:4]:
-        time.sleep(0.5)
+        if _normalize_name_for_match(candidate["name"]) != _normalize_name_for_match(player_name):
+            continue
         stats = fbref_scrape_standard(candidate["url"], season=season, club_hint=club_hint)
-        if stats and (stats.get("appearances", 0) > 0 or stats.get("minutes_played", 0) > 0):
-            stats["position_fbref"] = stats.get("position_fbref")
+        if stats and _has_stats(stats):
             return stats
-
-    time.sleep(0.5)
-    return fbref_scrape_standard(candidates[0]["url"], season=season, club_hint=club_hint)
+    return None
 
 # ========== WIKIDATA SCRAPING (Source stable pour données de base) ==========
 
@@ -1063,13 +849,13 @@ def wikidata_search_qid(player_name: str, lang: str = "en") -> str | None:
         label = result.get("label", "")
         description = (result.get("description") or "").lower()
         score = _name_similarity(label, player_name)
-        if any(term in description for term in ("football", "soccer", "association football")):
-            score += 0.25
+        if not any(term in description for term in ("footballer", "soccer player", "association football player")):
+            continue
         if score > best_score:
             best_score = score
             best_qid = result.get("id")
 
-    return best_qid if best_score >= 0.55 else None
+    return best_qid if best_score >= 0.85 else None
 
 def wikidata_get_entity(qid: str) -> dict | None:
     url = WIKIDATA_ENTITY.format(qid=qid)
@@ -1262,9 +1048,7 @@ def merge_supplement(dst: dict, src: dict, protected_keys: set[str]) -> dict:
     return dst
 
 def _has_stats(data: dict) -> bool:
-    if data.get("stats_available") is True:
-        return True
-    return any(data.get(field) not in (None, 0, "") for field in ("goals", "assists", "appearances"))
+    return any(data.get(field) is not None for field in ("goals", "assists", "appearances"))
 
 def current_fb_season(today: date | None = None) -> str:
     """Saison FBref probable (format YYYY-YYYY). On bascule en juillet."""
@@ -1278,217 +1062,67 @@ def current_season_str() -> str:
     return current_fb_season()
 
 def scrape_wikipedia_image(player_name):
-    """Scrape l'image du joueur depuis Wikipedia avec plusieurs tentatives."""
+    """Cherche le portrait du joueur d’après son nom complet."""
     if not player_name:
         return None
-    
-    # Nettoyage du nom pour Wikipedia
-    clean_name = player_name.strip()
-    
-    # Tentatives avec différentes variantes du nom
-    name_variants = [
-        clean_name,
-        clean_name.replace(' ', '_'),
-        clean_name.replace('é', 'e').replace('è', 'e').replace('ê', 'e'),
-        clean_name.split()[0] if ' ' in clean_name else clean_name,  # Prénom seulement
-    ]
-    
-    for variant in name_variants:
-        try:
-            api_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{variant.replace(' ', '_')}"
-            resp = requests.get(api_url, headers=HEADERS, timeout=5)
-            if resp.status_code == 200:
-                json_data = resp.json()
-                if json_data.get('thumbnail'):
-                    image_url = json_data['thumbnail']['source']
-                    # Agrandit l'image si possible (change 200px en 400px ou plus)
-                    if '200px' in image_url:
-                        image_url = image_url.replace('200px', '400px')
-                    print(f"-> Image trouvée pour {player_name}: {image_url}")
-                    return image_url
-        except requests.exceptions.RequestException:
-            continue
-        except Exception as e:
-            print(f"-> Erreur lors de la recherche d'image pour {variant}: {e}")
-            continue
-    
-    # Si Wikipedia échoue, essaie avec l'image de Transfermarkt
+
+    title = quote(player_name.strip().replace(" ", "_"), safe="")
     try:
-        # Note: Transfermarkt protège ses images, mais on peut essayer
-        print(f"-> Aucune image trouvée sur Wikipedia pour {player_name}")
-    except:
+        response = requests.get(
+            f"https://en.wikipedia.org/api/rest_v1/page/summary/{title}", headers=HEADERS, timeout=5
+        )
+        response.raise_for_status()
+        page = response.json()
+        description = (page.get("description") or "").lower()
+        if any(term in description for term in ("footballer", "soccer player", "association football player")):
+            return (page.get("thumbnail") or {}).get("source")
+    except (requests.RequestException, ValueError):
         pass
-    
     return None
-
-def save_player_to_db(player_data):
-    """Insère ou met à jour les données d'un joueur avec gestion d'erreurs améliorée."""
-    
-    # Utilise le module centralisé si disponible
-    if USE_CENTRALIZED_DB:
-        return db_save_player_to_db(player_data)
-
-    # Fallback local
-    if not player_data or not player_data.get('name'):
-        print("-> Données invalides pour la sauvegarde")
-        return None
-    
-    try:
-        # Initialise la DB locale
-        init_db_local()
-
-        # S'assure que le répertoire existe
-        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-        conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-        cur = conn.cursor()
-
-        # Vérifie les colonnes existantes
-        cur.execute("PRAGMA table_info(players)")
-        table_columns = {row[1] for row in cur.fetchall()}
-    
-        # Filtrage des données valides
-        valid_data = {k: v for k, v in player_data.items() if k in table_columns and v is not None}
-
-        if not valid_data:
-            print("-> Aucune donnée valide à sauvegarder")
-            conn.close()
-            return None
-
-        columns = list(valid_data.keys())
-        placeholders = ', '.join('?' * len(columns))
-        columns_str = ', '.join(columns)
-
-        sql = f"INSERT OR REPLACE INTO players ({columns_str}) VALUES ({placeholders})"
-    
-        values = [valid_data[col] if valid_data[col] is not None else '' for col in columns]
-
-        cur.execute(sql, values)
-        conn.commit()
-
-        # Récupération
-        player_name = valid_data.get('name')
-        cur.execute("SELECT * FROM players WHERE name = ?", (player_name,))
-        row = cur.fetchone()
-
-        # ✅ Fix: calculer les colonnes AVANT de fermer la connexion
-        columns = [d[0] for d in cur.description] if cur.description else []
-        conn.close()
-
-        if row:
-            return dict(zip(columns, row))
-
-        return None
-
-    except Exception as e:
-        print(f"Erreur DB lors de la sauvegarde: {e}")
-        import traceback
-        print(traceback.format_exc())
-        if 'conn' in locals():
-            conn.close()
-        return None
 
 
 def scrape_and_save_player_data(player_name: str):
-    """
-    Pipeline robuste: Transfermarkt -> Wikidata -> FBref
-    """
-    print(f"--- Lancement du scraping pour : {player_name} ---")
+    """N’enregistre un profil que si une source a permis de l’identifier."""
+    name = " ".join(player_name.split())
+    data = {}
+    tm_url = get_player_page_url(name, "transfermarkt")
+    if tm_url:
+        profile = scrape_transfermarkt(tm_url)
+        if profile and profile.get("name"):
+            data.update(profile, source_transfermarkt=tm_url)
 
     try:
-        normalized_name = (
-            normalize_player_name_with_openai(player_name)
-            if openai_available()
-            else player_name.strip()
-        )
-        print(f"-> Nom normalisé: '{player_name}' -> '{normalized_name}'")
-
-        all_data = {"name": normalized_name}
-
-        # 1) Transfermarkt en premier (club, stats, valeur marchande)
-        try:
-            tm_url = get_player_page_url(normalized_name, "transfermarkt")
-            if tm_url:
-                tm_data = scrape_transfermarkt(tm_url) or {}
-                all_data = merge_keep_existing(all_data, tm_data)
-                all_data["source_transfermarkt"] = tm_url
-                print(
-                    f"-> Transfermarkt OK: club={all_data.get('current_club')} "
-                    f"apps={all_data.get('appearances')} g={all_data.get('goals')} a={all_data.get('assists')}"
-                )
-            else:
-                print("-> Transfermarkt: aucun profil trouvé")
-        except Exception as e:
-            print(f"-> Erreur scraping Transfermarkt: {e}")
-
-        # 2) Wikidata pour compléter les champs manquants
-        try:
-            wd = wikidata_profile(all_data.get("name", normalized_name))
-            if wd:
-                protected = {"current_club", "market_value", "position", "position_tm"}
-                if _has_stats(all_data):
-                    protected.update({"goals", "assists", "appearances", "minutes_played", "stats_source"})
-                all_data = merge_supplement(all_data, wd, protected)
-                print(
-                    f"-> Wikidata OK: age={all_data.get('age')} "
-                    f"pos={all_data.get('position')} nat={all_data.get('nationality')}"
-                )
-            else:
-                print("-> Wikidata: aucun résultat")
-        except Exception as e:
-            print(f"-> Erreur scraping Wikidata: {e}")
-
-        # 3) Stats saison (TM ceapi prioritaire, FBref en fallback)
-        try:
-            if all_data.get("source_transfermarkt") or not _has_stats(all_data):
-                stats = fetch_player_statistics(
-                    all_data.get("name", normalized_name),
-                    tm_url=all_data.get("source_transfermarkt"),
-                    club_hint=all_data.get("current_club"),
-                )
-                if stats:
-                    all_data = merge_keep_existing(all_data, stats)
-        except Exception as e:
-            print(f"-> Erreur récupération stats: {e}")
-
-        all_data["stats_available"] = _has_stats(all_data)
-
-        # 4) Valeurs par défaut propres (évite null/None en front)
-        for k in ("goals", "assists", "appearances", "minutes_played"):
-            if all_data.get(k) is None:
-                all_data[k] = 0
-
-        # 5) Image fallback Wikipedia si absent
-        if not all_data.get("image_url"):
-            try:
-                img = scrape_wikipedia_image(all_data.get("name", normalized_name))
-                if img:
-                    all_data["image_url"] = img
-            except Exception as e:
-                print(f"-> Erreur image: {e}")
-
-        # 6) Sauvegarde DB
-        try:
-            saved = save_player_to_db(all_data)
-            if saved:
-                saved["stats_available"] = all_data.get("stats_available", False)
-                saved["stats_season"] = all_data.get("stats_season")
-                saved["stats_source"] = all_data.get("stats_source")
-                print(f"-> Données sauvegardées pour {saved.get('name')}")
-                return saved
-        except Exception as e:
-            print(f"-> Erreur sauvegarde DB: {e}")
-
-        return all_data
-
-    except Exception as e:
-        import traceback
-        print("-> ERREUR CRITIQUE:", e)
-        print(traceback.format_exc())
+        wd = wikidata_profile(data.get("name", name))
+        if wd:
+            data = merge_supplement(data, wd, set(data))
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        pass
+    if not data.get("name") or not any(data.get(k) for k in (
+        "current_club", "age", "market_value", "position", "nationality", "height"
+    )):
         return None
+
+    try:
+        stats = fetch_player_statistics(
+            data["name"], tm_url=data.get("source_transfermarkt"), club_hint=data.get("current_club"),
+        )
+        if stats:
+            # Remplacer le bloc en entier. Ne pas compléter les chiffres d’une
+            # saison avec des valeurs provenant d’une autre compétition.
+            for field in STAT_FIELDS:
+                data.pop(field, None)
+            data.update(stats)
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        pass
+
+    data["stats_available"] = _has_stats(data)
+    if not data.get("image_url"):
+        data["image_url"] = scrape_wikipedia_image(data["name"])
+    return save_player_to_db(data)
 
 
 if __name__ == "__main__":
-    # Test du script
+    init_db()
     players_to_scrape = ["Jude Bellingham", "Lamine Yamal", "Fredy Guarín"]
     for name in players_to_scrape:
         scrape_and_save_player_data(name)

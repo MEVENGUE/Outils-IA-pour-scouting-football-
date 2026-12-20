@@ -1,84 +1,54 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { useState } from 'react'
+import { ChartNoAxesColumn } from 'lucide-react'
 import type { Player } from '../../types/player'
+import { displayStat, performance, sourceLabel } from '../compare/metrics'
+import { performanceFor } from './performance'
 import './PerformanceCharts.css'
 
-export default function PerformanceCharts({ player }: { player: Player | null }) {
-  if (!player) {
-    return <div className="performance card empty-state">No performance data yet.</div>
-  }
-
-  if (!player.stats_available) {
-    return (
-      <div className="performance card empty-state">
-        Season statistics unavailable from backend sources for this player.
-      </div>
-    )
-  }
-
-  const goals = player.goals ?? 0
-  const assists = player.assists ?? 0
-  const appearances = player.appearances ?? 0
-  const barData = [
-    { name: 'Goals', value: goals },
-    { name: 'Assists', value: assists },
-    { name: 'Apps', value: appearances },
-  ]
-
-  const pieData = [
-    { name: 'Goals', value: goals },
-    { name: 'Assists', value: assists },
-  ]
+export default function PerformanceCharts({ player }: { player: Player }) {
+  const [normalized, setNormalized] = useState(false)
+  const data = performanceFor(player)
+  const per90 = Boolean(data?.canNormalize && normalized)
+  const { goals, assists, contributions } = performance(player, per90)
 
   return (
-    <div className="performance-grid">
-      <div className="performance card">
-        <h3>Performance Overview {player.stats_season ? `(${player.stats_season})` : ''}</h3>
-        <div className="chart-box">
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={barData}>
-              <CartesianGrid stroke="rgba(255,255,255,0.06)" />
-              <XAxis dataKey="name" stroke="#888" />
-              <YAxis stroke="#888" allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                {barData.map((entry) => (
-                  <Cell
-                    key={entry.name}
-                    fill={entry.name === 'Goals' ? '#FF2D2D' : entry.name === 'Assists' ? '#FF5C5C' : '#FF8A8A'}
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      <div className="performance card">
-        <h3>Goal Contribution</h3>
-        <div className="chart-box">
-          <ResponsiveContainer width="100%" height={220}>
-            <PieChart>
-              <Pie data={pieData} dataKey="value" innerRadius={55} outerRadius={85} paddingAngle={3}>
-                <Cell fill="#FF2D2D" />
-                <Cell fill="#FF5C5C" />
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="contrib-total">{goals + assists} total G+A</div>
-        </div>
-      </div>
-    </div>
+    <section className="card scout-performance">
+      <h3><ChartNoAxesColumn size={19} aria-hidden /> Performances</h3>
+      {data ? (
+        <>
+          <small>{[sourceLabel(player.stats_source), player.stats_season].filter(Boolean).join(' · ')}</small>
+          <dl className="scout-minutes">
+            <div><dt>Matchs</dt><dd>{displayStat(data.matches)}</dd></div>
+            <div><dt>Minutes</dt><dd>{displayStat(data.minutes)}</dd></div>
+            <div><dt>Jaunes</dt><dd>{displayStat(data.yellow)}</dd></div>
+            <div><dt>Rouges</dt><dd>{displayStat(data.red)}</dd></div>
+          </dl>
+          {(goals !== null || assists !== null) && (
+            <>
+              {data.canNormalize && (
+                <div className="score-toggle" role="group" aria-label="Calcul des contributions">
+                  <button aria-pressed={!per90} onClick={() => setNormalized(false)}>Totaux</button>
+                  <button aria-pressed={per90} onClick={() => setNormalized(true)}>Par 90 min</button>
+                </div>
+              )}
+              <dl className="scout-goals">
+                <div><dt>Buts</dt><dd>{displayStat(goals, per90)}</dd></div>
+                <div><dt>Passes décisives</dt><dd>{displayStat(assists, per90)}</dd></div>
+                <div><dt>Buts + passes</dt><dd>{displayStat(contributions, per90)}</dd></div>
+              </dl>
+              {data.goalShare !== null && (
+                <div className="score-share" aria-hidden>
+                  <div style={{ width: data.goalShare * 100 + '%' }} />
+                </div>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        <p className="scout-unavailable">
+          Les statistiques de match ne sont pas disponibles pour cette fiche.
+        </p>
+      )}
+    </section>
   )
 }

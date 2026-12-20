@@ -1,51 +1,41 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchPlayerAnalytics } from '../../api/players'
+import { useState } from 'react'
+import { fetchPlayers } from '../../api/players'
 import { useApp } from '../../context/AppContext'
+import { formatValue, parseValue, formatDate } from '../../utils/profile'
 
 export default function TalentDiscoveryView() {
-  const { searchPlayer } = useApp()
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['talent-analytics'],
-    queryFn: () => fetchPlayerAnalytics({ min_goals: 1 }),
-  })
-
-  if (isLoading) return <div className="skeleton" style={{ height: 280 }} />
-  if (error) return <div className="error-banner">Unable to load talent data from backend.</div>
-
-  const players = data?.players ?? []
+  const { openPlayer } = useApp()
+  const [measure, setMeasure] = useState<'goals' | 'assists' | 'value'>('value')
+  const { data, isPending, isError, refetch } = useQuery({ queryKey: ['players'], queryFn: () => fetchPlayers() })
+  if (isPending) return <div className="skeleton view-fallback" />
+  if (isError) return <button className="btn" onClick={() => void refetch()}>Base indisponible · Réessayer</button>
+  const rows = data.players.flatMap(player => {
+    const n = measure === 'value' ? parseValue(player.market_value) : player.stats_available ? player[measure] : null
+    return n == null ? [] : [{player, n}]
+  }).sort((a,b) => b.n - a.n)
 
   return (
-    <div className="card view-card--compact">
-      <h2>Talent Discovery</h2>
-      <p style={{ color: 'var(--muted)' }}>
-        Live recommendations from `/analytics/player-stats` — {data?.total_players ?? 0} profiles
-        matching filters.
-      </p>
-      {players.length === 0 ? (
-        <div className="empty-state">No indexed players yet. Search players to populate the database.</div>
-      ) : (
-        <div className="list-stack">
-          {players.slice(0, 20).map((p) => {
-            const score = (p.goals ?? 0) + (p.assists ?? 0)
-            return (
-              <div key={p.id ?? p.name} className="card list-row">
-                <div className="list-row__main">
-                  <strong>{p.name}</strong>
-                  <div className="list-row__meta">
-                    {p.current_club ?? '—'} · {p.position ?? '—'} · {p.nationality ?? '—'}
-                  </div>
-                </div>
-                <div className="list-row__actions">
-                  <span className="badge success">{score} G+A index</span>
-                  <button type="button" className="btn" onClick={() => searchPlayer(p.name)}>
-                    Analyze
-                  </button>
-                </div>
-              </div>
-            )
-          })}
+    <section className="card view-card">
+      <div className="view-header">
+        <div>
+          <h2>Statistiques des joueurs</h2>
+          <p>{rows.length} sur {data.players.length} profils renseignés. Les dates et les saisons peuvent différer.</p>
         </div>
-      )}
-    </div>
+        <select className="input" aria-label="Indicateur" value={measure} onChange={e => setMeasure(e.target.value as typeof measure)}>
+          <option value="value">Valeur de marché</option><option value="goals">Buts</option><option value="assists">Passes décisives</option>
+        </select>
+      </div>
+      {rows.length === 0 && <div className="empty-state">Aucune donnée vérifiable pour cet indicateur.</div>}
+      <div className="list-stack">
+        {rows.map(({player,n}) => (
+          <button className="btn list-row" key={player.id} onClick={() => openPlayer(player)}>
+            <strong>{player.name}</strong>
+            <span className="list-row__meta">{player.current_club} · {measure === 'value' ? formatDate(player.updated_at) : player.stats_season ?? 'Saison inconnue'}</span>
+            <span className="badge success">{measure === 'value' ? formatValue(player.market_value) : n}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }

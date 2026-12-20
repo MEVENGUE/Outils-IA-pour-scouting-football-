@@ -15,6 +15,9 @@ export interface AppContextValue {
   loading: boolean
   error: string | null
   aiStatus: AiStatus
+  comparePlayer: (player: Player) => void
+  openPlayer: (player: Player) => void
+  cancelSearch: () => void
   searchPlayer: (name: string) => Promise<void>
   compareA: Player | null
   compareB: Player | null

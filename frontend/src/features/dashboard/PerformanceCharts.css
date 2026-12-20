@@ -1,40 +1,95 @@
-.performance-grid {
-  display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
-  gap: 1rem;
+.scout-performance {
+  font-variant-numeric: tabular-nums;
 }
 
-.performance {
-  padding: 1rem;
-}
-
-.performance h3 {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
-}
-
-.chart-box {
-  min-height: 220px;
-}
-
-.contrib-total {
-  text-align: center;
+.scout-unavailable {
   color: var(--muted);
-  font-size: 0.85rem;
+  line-height: 1.6;
+  font-size: .92rem;
+  max-width: 44ch;
+  margin: 0;
 }
 
-@media (max-width: 900px) {
-  .performance-grid {
-    grid-template-columns: 1fr;
-  }
+.scout-performance dl {
+  display: grid;
+  gap: .7rem;
+  margin: 1rem 0 0;
 }
 
-@media (max-width: 480px) {
-  .performance {
-    padding: 0.85rem;
-  }
+.scout-minutes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
 
-  .chart-box {
-    min-height: 180px;
+.scout-goals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.scout-performance dl > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.scout-performance dt {
+  font-size: .76rem;
+  color: var(--muted);
+}
+
+.scout-performance dd {
+  margin: .35rem 0 0;
+  font-size: 1.08rem;
+  font-weight: 650;
+}
+
+.score-toggle {
+  display: inline-flex;
+  margin-top: 1.3rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: .15rem;
+}
+
+.score-toggle button {
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: .55rem .8rem;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.score-toggle button[aria-pressed=true] {
+  background: #64f3bc1c;
+  color: var(--primary);
+}
+
+.scout-goals div:first-child dd {
+  color: var(--primary);
+}
+
+.scout-goals div:nth-child(2) dd {
+  color: #8bc7ff;
+}
+
+.score-share {
+  height: 7px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #8bc7ff;
+  margin-top: .75rem;
+}
+
+.score-share > div {
+  height: 100%;
+  background: var(--primary);
+}
+
+@container dossier (max-width: 360px) {
+  .scout-minutes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
