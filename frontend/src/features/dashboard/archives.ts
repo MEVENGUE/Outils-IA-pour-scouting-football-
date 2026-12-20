@@ -5,12 +5,14 @@ import type { AdvancedStats, MetricKey } from './advanced.ts'
 const repository = 'm-mahadi/top5-football-dataset'
 const release = '8940299c2c56c2c0932d3caf292336f5e1689893'
 const base = 'https://raw.githubusercontent.com/' + repository + '/' + release + '/data/clean/'
-const clubSource = 'https://github.com/' + repository + '/tree/' + release + '/data/clean'
+export const clubSource = 'https://github.com/' + repository + '/tree/' + release + '/data/clean'
 export const cupSource = 'https://github.com/Alamyy/Worldcup26'
 
 type Values = AdvancedStats['metrics']
 type RecordRow = { name: string, team: string, metrics: Values }
-export type Archive = { id: string, name: string, stats: AdvancedStats }
+export const groups = { GK: 'Gardiens', DF: 'Défenseurs', MF: 'Milieux', FW: 'Attaquants' }
+type Group = keyof typeof groups
+export type Archive = { id: string, name: string, stats: AdvancedStats, group?: Group }
 export type Candidate = { data: AdvancedStats, confirm: boolean }
 export const archiveOptions = { staleTime: Infinity, gcTime: 30 * 60_000, retry: false }
 
@@ -71,9 +73,26 @@ function possessions(csv: string) {
   return map
 }
 
-export function parseClubs(csv: string, teams: string): Archive[] {
+// La source des postes n’a pas les identifiants Sofascore. Refuser les jointures ambiguës.
+function roleIndex(csv: string) {
+  const index = new Map<string, Group | undefined>()
+  if (!csv.startsWith('league,season,team,player,nation,pos,')) return index
+  for (const line of csv.split(/\r?\n/).slice(1)) {
+    const match = /^([^",]+),(\d{4}),([^",]+),([^",]+),[^",]*,("[A-Z]{2}(?:,[A-Z]{2})+"|[A-Z]{2}),/.exec(line)
+    if (!match) continue
+    const [, league, season, team, player, positions] = match
+    const key = [league, season, clubKey(team), normalize(player)].join('|')
+    const group = positions.replace('"', '').slice(0, 2) as Group
+    index.set(key, index.has(key) || !Object.prototype.hasOwnProperty.call(groups, group) ? undefined : group)
+  }
+  return index
+}
+
+export function parseClubs(csv: string, teams: string, positions = ''): Archive[] {
   const { rows, read } = table(csv, ['league', 'season', 'team', 'player', 'player_id', 'minutesPlayed'])
   const possession = possessions(teams)
+  const roles = roleIndex(positions)
+  const seen = new Map<string, Archive>()
   const result: Archive[] = []
   for (const row of rows) {
     const field = (key: string) => read(row, key)
@@ -93,11 +112,16 @@ export function parseClubs(csv: string, teams: string): Archive[] {
     if (values.aerials_won != null && aerialLost !== null) values.aerials_total = values.aerials_won + aerialLost
     if (numeric(field('totalCross'))) values.successful_crosses_rate = numeric(field('accurateCrossesPercentage'))
     values.team_possession = possession.get([league, season, clubKey(team)].join('|'))
-    result.push({ name, id: field('player_id'), stats: {
+    const key = [league, season, clubKey(team), name].join('|')
+    const rowData = { name, id: field('player_id'), group: roles.get(key), stats: {
       source: 'Sofascore · m-mahadi' + (values.team_possession != null ? ' · FBref (équipe)' : ''),
       source_url: clubSource, team, competition: league.replace(/^[A-Z]{3}-/, ''),
       season: season === '2526' ? '2025/26' : '2024/25', metrics: values,
-    } })
+    } }
+    const duplicate = seen.get(key)
+    if (duplicate) duplicate.group = rowData.group = undefined
+    seen.set(key, rowData)
+    result.push(rowData)
   }
   return result
 }
@@ -109,11 +133,12 @@ async function download(url: string) {
 }
 
 export async function loadClubs() {
-  const [players, teams] = await Promise.all([
+  const [players, teams, positions] = await Promise.all([
     download(base + 'sofascore_player_seasons.csv').then(r => r.text()),
     download(base + 'teams/standard.csv').then(r => r.text()).catch(() => ''),
+    download(base + 'players/standard.csv').then(r => r.text()).catch(() => ''),
   ])
-  return parseClubs(players, teams)
+  return parseClubs(players, teams, positions)
 }
 
 export async function loadCup(): Promise<Archive[]> {

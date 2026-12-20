@@ -65,6 +65,31 @@
 .lab-analysis, .lab-analysis article, .lab-info { margin-top: 1.25rem }
 .lab-info summary { width: fit-content; cursor: pointer; color: var(--muted) }
 .lab-info p { margin: .7rem 0 0; max-width: 91ch }
+.lab-peers { margin-top:1.75rem; font-variant-numeric:tabular-nums }
+.lab-peers h3 { margin:0; font-size:1.06rem }
+.lab-peer-head, .lab-peer-row { display:grid; grid-template-columns: minmax(0,2fr) repeat(3,minmax(78px, .7fr)) minmax(110px,1fr); align-items:center; gap: .75rem; text-align:right; font-size:.875rem; padding:.7rem 0; border-bottom:1px solid var(--border) }
+.lab-peer-head, .lab-peer-row small { font-size:.75rem; color:var(--muted); font-weight:400 }
+.lab-peer-head > :first-child, .lab-peer-row > :first-child { text-align:left }
+.lab-peer-row small { display:block; line-height:1.6 }
+.lab-percentile { display:flex; align-items:center; justify-content:space-between; gap:.3rem }
+.lab-percentile meter { width:100%; min-width:0; height:.5rem; border:none; background:var(--border); border-radius:1rem }
+.lab-percentile meter::-webkit-meter-bar { background:var(--border); border:none }
+.lab-percentile meter::-webkit-meter-optimum-value { background:var(--brand); border-radius:1rem }
+.lab-percentile meter::-moz-meter-bar { background:var(--brand); border-radius:1rem }
+.lab-percentile b { min-width:4ch; color:var(--primary-soft); font-size:.8rem }
+.lab-finding { padding:.95rem 0; margin-top:.5rem; border-top:1px solid var(--border) }
+.lab-finding small { display:block; color:var(--muted); margin-top:.4rem }
+.lab-analysis .lab-finding p { margin:.4rem 0 0; max-width:90ch; font-size:.94rem }
+.lab-analysis .lab-finding p:last-child { color:var(--primary-soft); font-size:.87rem }
+@container lab (min-width: 681px) {
+  .lab-peer-row > :is(strong,span) small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+}
+@container lab (max-width: 680px) {
+  .lab-peer-head { display:none }
+  .lab-peer-row { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.55rem; text-align:left; padding:1rem 0 }
+  .lab-peer-row > :first-child { grid-column:1/-1; font-weight:600 }
+  .lab-percentile { grid-column:1/-1 }
+}
 @container lab (min-width: 551px) and (max-width: 790px) {
   .lab-scores { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 }

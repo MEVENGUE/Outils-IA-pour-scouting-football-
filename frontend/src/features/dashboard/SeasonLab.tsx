@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, ChartNoAxesCombined, Download, Pencil, ScanEye, Sparkles } from 'lucide-react'
 import { apiFetch } from '../../api/client'
@@ -7,7 +7,9 @@ import type { Player } from '../../types/player'
 import { archiveOptions, candidates, cupSource, loadClubs, loadCup, type Candidate } from './archives'
 import { metricText, metrics, metricValue, roleFor, type AdvancedStats, type MetricKey } from './advanced'
 import { noteKey } from './notes'
-import { currentStats, groundedAnalysis, period, periodId, playerKey, preferredPeriod, positions, possessionNote, priorityKeys, seasonMessages, seasonReport, statKeys } from './seasonReport'
+import { currentStats, groundedAnalysis, period, periodId, playerKey, preferredPeriod, preferredRole, positions, possessionNote, priorityKeys, seasonMessages, statKeys } from './seasonReport'
+import { benchmarks, referenceText, type Reference } from './benchmarks'
+import { shareSeason } from './copilotSeason'
 import ObservationEditor from './ObservationEditor'
 import './SeasonLab.css'
 
@@ -38,7 +40,7 @@ function SeasonView({player, storageKey}: {player: Player, storageKey: string}) 
     setSelected(key)
     preferredPeriod.set(playerKey(player), key)
   }
-  const [position, setPosition] = useState(() => roleFor(player.position || player.position_tm || player.position_fbref).label)
+  const [position, setPosition] = useState(() => preferredRole.get(playerKey(player)) ?? roleFor(player.position || player.position_tm || player.position_fbref).label)
   const current = currentStats(player)
   const options: Candidate[] = [
     ...(custom ? [{ data: custom, confirm: false }] : []),
@@ -52,6 +54,11 @@ function SeasonView({player, storageKey}: {player: Player, storageKey: string}) 
   const choice = choices.find(o => o.key === selected) ??
     (!pending || custom ? choices.find(o => !o.confirm) ?? choices[0] : undefined)
   const errors = [clubs.isError && 'clubs', cup.isError && 'Coupe du monde'].filter(Boolean)
+  const verified = choice && (!choice.confirm || confirmed.includes(choice.key)) ? choice.data : undefined
+  const reference = verified ? benchmarks(clubs.data ?? [], player.name, verified, position) : null
+  useEffect(() => {
+    shareSeason(player, verified, position, reference)
+  }, [player, verified, position, reference])
 
   function save(stats: AdvancedStats) {
     try {
@@ -87,7 +94,10 @@ function SeasonView({player, storageKey}: {player: Player, storageKey: string}) 
             </select>
           </label>
           <label>Poste étudié
-            <select className="input" value={position} onChange={event => setPosition(event.target.value)}>
+            <select className="input" value={position} onChange={event => {
+              preferredRole.set(playerKey(player), event.target.value)
+              setPosition(event.target.value)
+            }}>
               {positions.map(role => <option key={role}>{role}</option>)}
             </select>
           </label>
@@ -98,7 +108,7 @@ function SeasonView({player, storageKey}: {player: Player, storageKey: string}) 
               <strong>{period(choice.data)}</strong>
               <button className="btn" onClick={() => setConfirmed([...confirmed, choice.key])}>Confirmer ce joueur</button>
             </div>
-          : <Breakdown key={JSON.stringify([choice.key, choice.data.metrics])} player={player} stats={choice.data} position={position} />}
+          : <Breakdown key={JSON.stringify([choice.key, choice.data.metrics])} player={player} stats={choice.data} position={position} reference={reference} />}
       </> : pending ? <p role="status">Chargement des saisons…</p> :
         <p>Pas de statistiques vérifiables pour ce joueur. Saisissez les chiffres d’une feuille de match ou actualisez la fiche.</p>}
       <details className="lab-info">
@@ -112,12 +122,18 @@ function SeasonView({player, storageKey}: {player: Player, storageKey: string}) 
           Totaux calculés à partir des rapports du FIFA Training Centre. <a href="/data/worldcup26-LICENSE.txt" target="_blank" rel="noreferrer">Crédits et licence CC BY 4.0</a>.</p>
         <p>Une passe clé mène à un tir. Une passe décisive mène à un but. Les xG et les xA sont des estimations du fournisseur.
           N/D signifie « non disponible ». Les taux sont calculés sur les tentatives renseignées.</p>
+        <p>Comparaison entre joueurs du même championnat, de la même saison et du même groupe de postes principal FBref.
+          Minimum de 900 minutes par joueur et de 10 autres joueurs par mesure. Sont exclus les doublons et les rapprochements incertains.
+          Seuils pour les taux de réussite · 100 passes, 30 duels, 20 duels aériens ou 20 dribbles tentés.
+          Les ex æquo comptent pour moitié dans le centile. La saison précédente exige le même identifiant, club, championnat et groupe de postes.</p>
       </details>
     </>}
   </section>
 }
 
-function Breakdown({player, stats, position}: {player: Player, stats: AdvancedStats, position: string}) {
+type ReportProps = {player: Player, stats: AdvancedStats, position: string, reference: Reference | null}
+
+function Breakdown({player, stats, position, reference}: ReportProps) {
   const [per90, setPer90] = useState(false)
   const [group, setGroup] = useState('')
   const role = roleFor(position)
@@ -166,14 +182,33 @@ function Breakdown({player, stats, position}: {player: Player, stats: AdvancedSt
         {visible.length < 6 && <p>Couverture partielle. Choisissez une autre période ou complétez une saisie pour analyser les passes et les duels.</p>}
       </aside>
     </div>
-    <Analysis stats={stats} position={position} player={player}/>
+    {reference ? <PeerTable reference={reference} /> :
+      <p className="lab-explain">Pas de groupe de comparaison fiable pour cette période. Consultez les critères dans la méthode.</p>}
+    <Analysis stats={stats} position={position} player={player} reference={reference}/>
   </>
 }
 
-function Analysis({stats, position, player}: {stats: AdvancedStats, position: string, player: Player}) {
+function PeerTable({reference}: {reference: Reference}) {
+  return <section className="lab-peers">
+    <h3>Repères du championnat · {reference.group}</h3>
+    <p className="lab-explain">Même saison, au moins 900 minutes. Volumes par 90 minutes et taux en %. Le centile situe une mesure dans le groupe. Il ne note pas le joueur.</p>
+    <div className="lab-peer-head" aria-hidden="true">
+      <span>Indicateur</span><span>Joueur</span><span>Médiane</span><span>{reference.previousSeason}</span><span>Centile</span>
+    </div>
+    {reference.rows.map(r => <div key={r.code} className="lab-peer-row">
+      <div>{metrics[r.code].label}<small>{r.peers} autres joueurs</small></div>
+      <strong><small>Joueur</small>{referenceText(r.value,r.unit)}</strong>
+      <span><small>Médiane</small>{referenceText(r.median,r.unit)}</span>
+      <span>{reference.previousSeason && <><small>{reference.previousSeason}</small>{referenceText(r.previous,r.unit)}</>}</span>
+      <div className="lab-percentile"><meter aria-label={'Centile · ' + metrics[r.code].label} value={r.percentile} max={100}/><b>P{r.percentile}</b></div>
+    </div>)}
+  </section>
+}
+
+function Analysis({stats, position, player, reference}: ReportProps) {
   const { aiStatus } = useApp()
   const [pdfError, setPdfError] = useState(false)
-  const messages = seasonMessages(player.name, stats, position)
+  const messages = seasonMessages(player.name, stats, position, reference, player)
   const result = useQuery({
     queryKey: ['position-report', player.id, messages],
     enabled: false, retry: false, staleTime: Infinity, gcTime: 30 * 60_000,
@@ -182,14 +217,14 @@ function Analysis({stats, position, player}: {stats: AdvancedStats, position: st
         { method: 'POST', body: JSON.stringify({messages}) }, 60_000)
       const content = response.choices?.[0]?.message?.content?.trim()
       if (!content) throw new Error('L’analyse est vide. Réessayez.')
-      return groundedAnalysis(stats, content)
+      return groundedAnalysis(stats, content, reference)
     },
   })
   async function download() {
     try {
       setPdfError(false)
-      const {makeReportPdf} = await import('../reports/pdf')
-      const pdf = await makeReportPdf(player.name, seasonReport(stats, position, result.data ?? ''))
+      const {makeSeasonPdf} = await import('../reports/seasonPdf')
+      const pdf = await makeSeasonPdf(player.name, stats, position, result.data ?? '', reference)
       pdf.save(['xscout', player.name, stats.competition, stats.season, position].join('-').replace(/[^\p{L}\p{N}]+/gu, '-') + '.pdf')
     } catch { setPdfError(true) }
   }
@@ -205,9 +240,14 @@ function Analysis({stats, position, player}: {stats: AdvancedStats, position: st
     </div>
     {result.data ? <article aria-live="polite">
       <h3>Analyse IA · {position}</h3><small>{period(stats)} · À vérifier sur le terrain</small>
-      <p>{result.data}</p>
+      {result.data.split('\n\n').map(section => {
+        const [title, ...lines] = section.split('\n')
+        return <section className="lab-finding" key={title}><strong>{title}</strong>
+          {lines.map(line => line.startsWith('Médiane') ? <small key={line}>{line}</small> : <p key={line}>{line}</p>)}
+        </section>
+      })}
     </article> : <p className="lab-explain">
-      {aiStatus === 'ready' ? 'Sur demande, le nom, le poste et les statistiques de cette période sont envoyés à OpenAI. Les notes restent privées.' : 'IA indisponible. Le PDF reste accessible.'}
+      {aiStatus === 'ready' ? 'Sur demande, OpenAI reçoit le nom, le poste, la taille et la date de la fiche, les statistiques sélectionnées et les repères disponibles. Vos notes restent privées.' : 'IA indisponible. Le PDF reste accessible.'}
     </p>}
     {result.error && <p role="alert" className="error-banner">{result.error.message}</p>}
     {pdfError && <p role="alert" className="error-banner">Impossible de créer le PDF.</p>}

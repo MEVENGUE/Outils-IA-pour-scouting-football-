@@ -1,5 +1,6 @@
 import { Send, Sparkles, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { readSeason, subscribeSeason } from '../features/dashboard/copilotSeason'
 import { useApp } from '../context/AppContext'
 import { formatAnalysis } from '../utils/typography'
 import './CopilotPanel.css'
@@ -10,6 +11,7 @@ export default function CopilotPanel({open, onClose}: {open: boolean; onClose: (
   const dialog = useRef<HTMLDialogElement>(null)
   const messages = useRef<HTMLDivElement>(null)
   const ready = aiStatus === 'ready'
+  const season = useSyncExternalStore(subscribeSeason, () => readSeason(player))
   useEffect(() => {
     if (open) dialog.current?.showModal()
     else dialog.current?.close()
@@ -36,8 +38,9 @@ export default function CopilotPanel({open, onClose}: {open: boolean; onClose: (
       <div className="copilot-context">
         <strong>{player?.name ?? 'Aucune fiche sélectionnée'}</strong>
         {ready ? <>
-          <p>La question et les données de la fiche sont envoyées à OpenAI. Vos notes restent sur cet appareil.</p>
-          {player && ['Résumer la fiche', 'Préparer un plan d’observation', 'Identifier les données manquantes'].map(prompt =>
+          {season && <p>{season.label}</p>}
+          <p>Votre question et {season ? 'les statistiques publiques de cette période' : 'les données de la fiche'} sont envoyées à OpenAI. Vos notes restent sur cet appareil.</p>
+          {player && [season ? 'Analyser les passes et les duels' : 'Résumer la fiche', 'Préparer un plan d’observation', 'Identifier les données manquantes'].map(prompt =>
             <button key={prompt} className="btn" disabled={copilotLoading} onClick={() => setInput(prompt)}>{prompt}</button>)}
         </> : <p>Le copilote est indisponible. Vérifiez la connexion et la configuration OpenAI du serveur. Les notes et les rapports PDF restent utilisables.</p>}
       </div>
@@ -47,7 +50,7 @@ export default function CopilotPanel({open, onClose}: {open: boolean; onClose: (
         void sendCopilotMessage(input.trim())
         setInput('')
       }}>
-        <input aria-label="Question" className="input" placeholder="Poser une question…" value={input} disabled={!ready || copilotLoading}
+        <input aria-label="Question" className="input" maxLength={4000} placeholder="Poser une question…" value={input} disabled={!ready || copilotLoading}
           onChange={event => setInput(event.target.value)} />
         <button aria-label="Envoyer" className="btn btn-primary" disabled={!ready || copilotLoading || !input.trim()}><Send size={16} /></button>
       </form>

@@ -1,2 +1,20 @@
-.intel-globe { position: relative; overflow: hidden }
-.intel-globe > div { position: absolute !important; inset: 0 }
+.intel-globe {
+  position: relative; min-width: 0; min-height: 0; isolation: isolate; overflow: hidden;
+  background: radial-gradient(ellipse at 42% 42%,#183047 0%,#09111c 58%,#070b13 95%);
+}
+.intel-globe::before {
+  content: ''; position: absolute; inset: 0; opacity: .35;
+  background-image: radial-gradient(#8cbede70 .7px, transparent .8px); background-size: 19px 19px;
+}
+.intel-globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -4px }
+.intel-globe canvas:active { cursor: grabbing }
+.globe-dot {
+  position: absolute; display: grid; place-items: center; transform: translate(-50%,-50%); width: 32px; height: 32px;
+  padding: 0; border-radius: 50%; background: #0c111be6; border: 2px solid #ff886e; color: white; font-weight: 720; font-size: .82rem;
+  box-shadow: 0 2px 6px #0008;
+}
+.globe-dot:hover, .globe-dot[aria-pressed=true] {
+  border-color: white; background: #d32b17; box-shadow: 0 0 0 5px #ff5a393b,0 3px 15px #0008;
+}
+.globe-hint { position:absolute; bottom:.75rem; left:50%; transform: translateX(-50%); text-align:center;
+  width:max-content; max-width:90%; font-size:.72rem; color:#d5e0eb; padding: .35rem .7rem; border-radius: 2rem; background: #080e17cc; pointer-events:none }

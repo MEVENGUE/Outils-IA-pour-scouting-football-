@@ -33,7 +33,7 @@ function facts(player: Player) {
 export default function ReportsView() {
   const { player, aiStatus, setActiveView } = useApp()
   const [include, setInclude] = useState(false)
-  const [byRole, setByRole] = useState(false)
+  const [byRole, setByRole] = useState(true)
   const cache = useQueryClient()
   const reportKey = ['report', player?.id, player?.updated_at]
   const [rawAnalysis, setAnalysis] = useState(() =>

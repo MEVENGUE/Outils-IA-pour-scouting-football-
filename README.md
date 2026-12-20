@@ -75,7 +75,7 @@ La vidéo et les captures suivantes montrent la version précédente. La nouvell
 | **Recherche intelligente** | Filtrage local par nom, club, pays ou poste, puis ajout explicite par nom |
 | **Statistiques** | Buts, passes, matchs via API Transfermarkt `ceapi` (+ fallback FBref) |
 | **IA Copilot** | Chat contextuel sur le joueur actif, rapports scouting structurés |
-| **Globe 3D** | Visualisation géographique fluide (react-globe.gl / Three.js) |
+| **Globe des nationalités** | Projection orthographique interactive, sélections regroupées, zoom et clavier, sans WebGL |
 | **Watchlist & Compare** | Suivi local, comparaison de deux profils, export CSV |
 | **Document Center** | Analyse de PDF/texte côté client + enrichissement via `/ai` |
 | **Talent Discovery** | Exploration de la base SQLite indexée |
@@ -127,7 +127,13 @@ flowchart TB
 
 **Backend** · FastAPI · SQLite · BeautifulSoup · requests
 
-**Frontend** · React 19 · TypeScript · Vite 6 · TanStack Query · Framer Motion · Recharts · Lucide · jsPDF · pdf.js · react-globe.gl
+**Frontend** · React 19 · TypeScript · Vite 6 · TanStack Query · Framer Motion · Recharts · Lucide · jsPDF · pdf.js · d3-geo
+
+Le rapport par poste rapproche les données de club et les postes principaux des [archives m-mahadi](https://github.com/m-mahadi/top5-football-dataset/tree/8940299c2c56c2c0932d3caf292336f5e1689893/data/clean). Les comparaisons portent sur le sous-ensemble apparié, par championnat, saison et famille de postes, avec 900 minutes minimum et au moins dix autres joueurs par mesure. Le centile compte les valeurs inférieures et la moitié des ex æquo. Les taux demandent 100 passes, 30 duels, 20 duels aériens ou 20 dribbles tentés. Les volumes sont ramenés à 90 minutes. Ces références ne constituent pas une note globale.
+
+Le copilote reprend la dernière période publique validée pour le joueur actif. Les notes et saisies locales ne sont pas jointes au chat. Une analyse par poste lancée explicitement sur une saisie porte sur les chiffres sélectionnés. Les réponses et le contexte sont temporaires. Le PDF reste disponible sans IA.
+
+Le fond de carte et les coordonnées sont intégrés au site à partir des données [Natural Earth 5.1.2](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson), pays au 1:110 millions et points de libellés au 1:50 millions. Les repères montrent les nationalités des joueurs, pas les clubs.
 
 ---
 
@@ -357,7 +363,7 @@ Documentation interactive : `/docs`
 
 ## 🙏 Remerciements
 
-Transfermarkt · Wikipedia · Wikidata · OpenAI · react-globe.gl · Recharts · FastAPI
+Transfermarkt · Wikipedia · Wikidata · OpenAI · Natural Earth · d3-geo · Recharts · FastAPI
 
 ---
 
