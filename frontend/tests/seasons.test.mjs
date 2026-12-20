@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parseClubs, candidates, seasonRows} from '../src/features/dashboard/archives.ts'
 import {metricText, roleFor, metricValue} from '../src/features/dashboard/advanced.ts'
-import {currentStats, priorityKeys, seasonMessages, seasonReport, positions} from '../src/features/dashboard/seasonReport.ts'
+import {currentStats, groundedAnalysis, priorityKeys, seasonMessages, seasonReport, positions} from '../src/features/dashboard/seasonReport.ts'
 import {makeReportPdf} from '../src/features/reports/pdf.ts'
 
 const header = 'league,season,team,player,player_id,minutesPlayed,goals,assists,accuratePasses,totalPasses,totalDuelsWon,duelLost,aerialDuelsWon,aerialLost,saves,cleanSheet'
@@ -69,6 +69,19 @@ test('Les données de sélection excluent les passes décisives et les minutes i
   }
 })
 
+test('Les nombres et les unités restent calculés localement, même si le modèle se trompe', () => {
+  const ok = {code:'passes_completed',lecture:'Relance courte à étudier.',a_verifier:'Vérifier la pression adverse.'}
+  const invalid = [
+    {...ok,code:'assists'}, {...ok,code:'inconnu'}, {...ok,lecture:'Douze passes par match.'},
+    {...ok,lecture:'Réussit 92 % de ses passes.'},
+  ]
+  const result = groundedAnalysis(choice.data, JSON.stringify({observations:[...invalid,ok,ok]}))
+  assert.equal(result.split('\n\n')[0],'Passes réussies : 24 (12,00 par 90 min)\nRelance courte à étudier.\nÀ observer · Vérifier la pression adverse.')
+  assert.match(result,/Moins de cinq matchs/)
+  assert.throws(() => groundedAnalysis(choice.data, JSON.stringify({observations:invalid})))
+  assert.throws(() => groundedAnalysis(choice.data, 'Texte non vérifiable'))
+})
+
 test('Le PDF par poste cite le périmètre, les passes, les duels et le contexte collectif', async () => {
   const report = seasonReport(choice.data, 'Ailier', 'Premier contrôle à observer.')
   assert.match(report,/Premier League · 2025\/26 · Arsenal/)
@@ -77,5 +90,6 @@ test('Le PDF par poste cite le périmètre, les passes, les duels et le contexte
   assert.match(report,/Possession de l’équipe : 51,5 %/)
   assert.doesNotMatch(report,/Passes décisives : 0/)
   const pdf = await makeReportPdf(player.name,report)
+  assert.equal(pdf.getNumberOfPages(), 2)
   assert.ok(pdf.output().includes('Premier contr'))
 })

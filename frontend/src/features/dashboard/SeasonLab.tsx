@@ -4,11 +4,10 @@ import { ArrowUpRight, ChartNoAxesCombined, Download, Pencil, ScanEye, Sparkles 
 import { apiFetch } from '../../api/client'
 import { useApp } from '../../context/AppContext'
 import type { Player } from '../../types/player'
-import { formatAnalysis } from '../../utils/typography'
 import { archiveOptions, candidates, cupSource, loadClubs, loadCup, type Candidate } from './archives'
 import { metricText, metrics, metricValue, roleFor, type AdvancedStats, type MetricKey } from './advanced'
 import { noteKey } from './notes'
-import { currentStats, period, periodId, playerKey, preferredPeriod, positions, possessionNote, priorityKeys, seasonMessages, seasonReport, statKeys } from './seasonReport'
+import { currentStats, groundedAnalysis, period, periodId, playerKey, preferredPeriod, positions, possessionNote, priorityKeys, seasonMessages, seasonReport, statKeys } from './seasonReport'
 import ObservationEditor from './ObservationEditor'
 import './SeasonLab.css'
 
@@ -183,7 +182,7 @@ function Analysis({stats, position, player}: {stats: AdvancedStats, position: st
         { method: 'POST', body: JSON.stringify({messages}) }, 60_000)
       const content = response.choices?.[0]?.message?.content?.trim()
       if (!content) throw new Error('L’analyse est vide. Réessayez.')
-      return formatAnalysis(content)
+      return groundedAnalysis(stats, content)
     },
   })
   async function download() {
