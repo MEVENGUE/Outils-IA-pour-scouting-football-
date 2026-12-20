@@ -245,9 +245,19 @@ curl http://127.0.0.1:8000/health
 | **Rapports** | Synthèse factuelle, export PDF et analyse IA facultative |
 | **Joueurs suivis** | Sélection locale, tri et export CSV |
 | **Comparer** | Valeurs et performances disponibles de deux profils |
-| **Statistiques** | Indicateurs disponibles par joueur |
+| **Statistiques** | Classements par indicateur, période et championnat, en totaux ou par 90 minutes |
 | **Documents** | Analyse de documents sur demande |
 | **À propos** | FRANCK MEVENGUE, créateur du projet |
+
+### Statistiques par poste
+
+Sur la fiche, choisir une compétition et une saison, puis le rôle à étudier. Les priorités, les pistes d’observation et l’analyse IA s’adaptent au rôle choisi. Le PDF par poste est distinct du rapport général. Les taux conservent leur dénominateur, même quand les volumes sont ramenés à 90 minutes. Sans minutes vérifiées, le calcul par 90 est désactivé.
+
+* **Clubs** · Le navigateur consulte directement les [archives de m-mahadi](https://github.com/m-mahadi/top5-football-dataset/tree/8940299c2c56c2c0932d3caf292336f5e1689893/data/clean) pour 2024/25 et 2025/26. Les chiffres individuels proviennent de Sofascore. La possession collective vient de FBref pour la même équipe, le même championnat et la même saison. Aucun nom recherché n’est envoyé à GitHub. Ces données sont proposées pour la recherche et la formation. Vérifier les conditions des fournisseurs avant une réutilisation commerciale.
+* **Sélections** · [World Cup 2026 Analytics Platform by Hesham El Alamy](https://github.com/Alamyy/Worldcup26) d’après les rapports du FIFA Training Centre, adapté sous [CC BY 4.0](frontend/public/data/worldcup26-LICENSE.txt). La commande `python scripts/build_worldcup.py --check` vérifie les agrégats par joueur. Les duels aériens et physiques restent séparés. Cette source ne fournit ni minutes ni passes décisives.
+* **Fiche et saisie** · Les données de la fiche sont distinctes des archives. Une saisie manuelle par joueur peut être enregistrée dans ce navigateur pour un match ou une autre saison. Seule une demande explicite d’analyse transmet le nom, le poste étudié et les statistiques de la période choisie au service IA. Les notes personnelles en sont exclues. Exporter le PDF pour conserver l’analyse par poste après la session.
+
+Un changement d’équipe ou une homonymie demande confirmation sur la fiche. Le classement automatique écarte les cas ambigus. Les données manquantes sont omises ou indiquées par « N/D ».
 
 ---
 

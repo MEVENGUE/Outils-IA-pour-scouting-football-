@@ -1,0 +1,79 @@
+.sc-lab {
+  container: lab / inline-size;
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 30px);
+  background: linear-gradient(110deg, #fe381e08, transparent 46%), var(--card);
+  font-variant-numeric: tabular-nums;
+}
+.lab-head, .lab-context, .lab-actions, .lab-check {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.lab-head { justify-content: space-between; margin-bottom: 1.15rem }
+.lab-head h2, .lab-readout h3 { display: flex; align-items: center; gap: .55rem; margin: 0 }
+.lab-head h2 { font-size: 1.22rem }
+.lab-head h2 svg, .lab-readout h3 svg { color: var(--primary); flex: none }
+.lab-filters { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: .75rem }
+.lab-filters label { color: var(--muted); font-size: .79rem; min-width: 0 }
+.lab-filters select.input { width: 100%; margin-top: .3rem; text-overflow: ellipsis }
+.lab-context { font-size: .8rem; color: var(--muted); margin: .9rem 0 }
+.lab-context a { display: inline-flex; gap: .2rem; align-items: center; text-underline-offset: .2em }
+.lab-switch { display: flex; margin-left: auto; background: var(--surface); padding: 3px; border-radius: 9px }
+.lab-switch button, .lab-tabs button {
+  background: transparent; padding: .5rem .76rem; border: 0; border-radius: 7px;
+  color: var(--muted); font-size: .8rem; line-height: 1.5; font-weight: 560;
+}
+.lab-switch button[aria-pressed=true] { color: var(--text); background: #ffffff17 }
+.lab-scores {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  border: 1px solid var(--border); border-radius: 13px;
+  gap: 1px; background: var(--border); overflow: hidden; margin: 0;
+}
+.lab-scores div {
+  padding: 16px; display: flex; flex-direction: column-reverse; gap: .3rem;
+  background: var(--surface); justify-content: start;
+}
+.lab-scores div:last-child:nth-child(6) { background: #142028 }
+.lab-scores div:last-child:nth-child(6) dd { color: #a7d6fa }
+.lab-scores dd { margin: 0; font-size: clamp(1.3rem, 3cqi, 1.85rem); line-height: 1.22; font-weight: 690; letter-spacing: -.04em }
+.lab-scores dt, .lab-explain, .lab-info, .lab-analysis small {
+  color: var(--muted); font-size: .79rem; line-height: 1.6;
+}
+.lab-explain, .lab-caution { margin: .55rem 0 0 }
+.lab-caution, .lab-check { color: var(--warning); font-size: .83rem }
+.lab-check { margin-top: 1rem }
+.lab-check p { width: 100%; margin: 0 }
+.lab-tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin: 1.3rem 0 .9rem; border-bottom: 1px solid var(--border); padding-bottom: .8rem }
+.lab-tabs button { border: 1px solid transparent }
+.lab-tabs button:hover, .lab-switch button:hover { color: var(--text) }
+.lab-tabs button[aria-pressed=true] { border-color: var(--brand-border); background: var(--brand-tint); color: var(--primary-soft) }
+.lab-readout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1.2rem }
+.lab-lines { display: grid; margin: 0; align-self: start }
+.lab-lines:empty { display: none }
+.lab-lines div { position: relative; display: flex; gap: .8rem; justify-content: space-between; align-items: center; padding: .51rem 0; border-bottom: 1px solid var(--border) }
+.lab-lines dt { color: #d3d3da; font-size: .865rem }
+.lab-lines dd { font-weight: 650; margin: 0; white-space: nowrap }
+.lab-lines span { position: absolute; bottom: -1px; left: 0; height: 2px; background: var(--brand) }
+.lab-readout aside, .lab-analysis article {
+  border-radius: 12px; background: linear-gradient(130deg,var(--brand-tint),transparent 90%),var(--surface);
+  border: 1px solid var(--brand-border); padding: 1.15rem; align-self: start;
+}
+.lab-readout h3, .lab-analysis h3 { margin: 0; color: var(--primary-soft); font-size: 1rem }
+.lab-readout p, .lab-analysis article p { line-height: 1.7; margin: .75rem 0 0; white-space: pre-line }
+.lab-analysis, .lab-analysis article, .lab-info { margin-top: 1.25rem }
+.lab-info summary { width: fit-content; cursor: pointer; color: var(--muted) }
+.lab-info p { margin: .7rem 0 0; max-width: 91ch }
+@container lab (min-width: 551px) and (max-width: 790px) {
+  .lab-scores { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@container lab (max-width: 550px) {
+  .lab-filters, .lab-readout { grid-template-columns: minmax(0,1fr) }
+  .lab-switch { margin-left: 0 }
+  .lab-scores { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .lab-scores div { padding: .8rem }
+  .lab-tabs button { padding: .45rem .55rem }
+  .lab-actions .btn { flex: 1 1 100% }
+  .lab-head .btn { min-height: 38px }
+}

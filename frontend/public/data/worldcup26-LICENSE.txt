@@ -1,0 +1,39 @@
+Coupe du monde 2026 • Données de worldcup26.json
+
+World Cup 2026 Analytics Platform by Hesham El Alamy, based on public FIFA
+Training Centre post-match reports. Jeu de données « World Cup 2026 Open
+Match Data », Alamy AI (Alamyy).
+
+Source et version des tableaux CSV
+https://github.com/Alamyy/Worldcup26/tree/7cc05cdc046f505939bb27f5097e22f9a2cb8a7d
+
+Rapports originaux du FIFA Training Centre, colonne source_url
+https://github.com/Alamyy/Worldcup26/blob/7cc05cdc046f505939bb27f5097e22f9a2cb8a7d/data/csv/matches.csv
+
+Les tableaux sources et cette adaptation sont diffusés sous licence
+Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Adaptation par X-SCOUT AI
+
+Le script scripts/build_worldcup.py regroupe les statistiques individuelles
+des 104 matchs par sélection et numéro de maillot, uniquement pour les
+joueurs entrés en jeu. Il harmonise la casse des noms, rétablit certains
+accents et rapproche trois noms abrégés (Dembélé, Ounahi et Summerville).
+Le nom de la sélection permet de rattacher le match 47 à l’Ouzbékistan,
+dont le code est erroné dans la source.
+
+La possession est la moyenne des pourcentages de l’équipe sur les matchs
+auxquels le joueur a participé, arrondie à deux décimales. Chaque match
+compte autant, indépendamment du temps joué. La part de ballon disputé
+reste distincte. Les duels aériens et physiques restent séparés.
+
+Les tirs cadrés correspondent aux événements portant la mention « On Target ».
+Les totaux concordent avec les chiffres par équipe et par match. Pour cinq
+joueurs, les événements de tir ne retracent pas tous les buts individuels.
+Les deux indicateurs de tir sont donc omis pour Matheus Cunha, Daichi Kamada,
+Erling Haaland, Habib Diarra et Baris Alper Yilmaz. Les minutes jouées et les
+passes décisives ne sont pas fournies. Une valeur absente reste inconnue.
+
+La FIFA n’est pas associée à ce projet. Cette licence ne couvre ni les
+marques de la FIFA, ni les rapports PDF originaux, ni les médias de tiers.

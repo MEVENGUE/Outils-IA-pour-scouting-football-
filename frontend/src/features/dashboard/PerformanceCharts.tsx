@@ -13,7 +13,7 @@ export default function PerformanceCharts({ player }: { player: Player }) {
 
   return (
     <section className="card scout-performance">
-      <h3><ChartNoAxesColumn size={19} aria-hidden /> Performances</h3>
+      <h3><ChartNoAxesColumn size={19} aria-hidden /> Statistiques de la fiche</h3>
       {data ? (
         <>
           <small>{[sourceLabel(player.stats_source), player.stats_season].filter(Boolean).join(' · ')}</small>

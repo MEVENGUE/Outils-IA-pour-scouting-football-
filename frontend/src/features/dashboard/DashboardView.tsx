@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext'
 import { noteKey } from './notes'
 import PlayerProfileCard from './PlayerProfileCard'
 import PlayerNotes from './PlayerNotes'
+import SeasonLab from './SeasonLab'
 import PerformanceCharts from './PerformanceCharts'
 import './DashboardView.css'
 
@@ -56,6 +57,7 @@ export default function DashboardView() {
         </button>
         <button className="btn" onClick={() => void searchPlayer(player.name)}><RefreshCw size={16}/> Actualiser en ligne</button>
       </PlayerProfileCard>
+      <SeasonLab player={player} />
       <div className="scout-detail">
         <PerformanceCharts player={player} key={key ?? player.name} />
         {key && <PlayerNotes key={'notes-' + key} player={player} storageKey={key} />}

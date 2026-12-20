@@ -8,6 +8,8 @@ import { useApp } from '../../context/AppContext'
 import { formatDate, countryName, positionName, formatValue } from '../../utils/profile'
 import { fieldText, formatAnalysis, MISSING } from '../../utils/typography'
 import { getPlayerNote, transfermarktProfile } from '../dashboard/notes'
+import SeasonLab from '../dashboard/SeasonLab'
+import '../dashboard/DashboardView.css'
 import type { Player } from '../../types/player'
 
 function facts(player: Player) {
@@ -31,6 +33,7 @@ function facts(player: Player) {
 export default function ReportsView() {
   const { player, aiStatus, setActiveView } = useApp()
   const [include, setInclude] = useState(false)
+  const [byRole, setByRole] = useState(false)
   const cache = useQueryClient()
   const reportKey = ['report', player?.id, player?.updated_at]
   const [rawAnalysis, setAnalysis] = useState(() =>
@@ -72,12 +75,21 @@ export default function ReportsView() {
     } catch { setError('Échec de la création du PDF. Réessayez.') }
   }
 
+  if (byRole) return <div className="dashboard-view">
+    <div className="view-header">
+      <h2>Rapport par poste · {player.name}</h2>
+      <button className="btn" onClick={() => setByRole(false)}>Rapport général</button>
+    </div>
+    <SeasonLab player={player} />
+  </div>
+
   return (
     <section className="card view-card">
       <div className="view-header">
-        <div><h2>Rapport · {player.name}</h2><p>Le PDF inclut la fiche et toute analyse générée.</p></div>
+        <div><h2>Rapport · {player.name}</h2><p>Le rapport général reprend la fiche. Pour étudier une saison, ouvrez le rapport par poste.</p></div>
         <div className="view-actions">
           <button className="btn" onClick={() => setActiveView('dashboard')}>Voir la fiche</button>
+          <button className="btn" onClick={() => setByRole(true)}>Rapport par poste</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => void exportPdf(player.name)}><Download size={16}/> Exporter en PDF</button>
         </div>
       </div>
