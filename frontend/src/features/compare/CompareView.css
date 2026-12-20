@@ -1,5 +1,5 @@
 .duel {
-  --second: #89cfff;
+  --second: var(--accent);
   display: grid;
   gap: 1.15rem;
   grid-template-columns: minmax(0,1fr);

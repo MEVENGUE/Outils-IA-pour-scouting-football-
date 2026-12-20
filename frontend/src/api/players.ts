@@ -55,3 +55,7 @@ export async function fetchPlayerAnalytics(filters?: {
 export async function fetchCountries() {
   return apiFetch<{ countries: { country: string; players_count: number }[] }>('/countries')
 }
+
+export function createPlayerReport(id: number) {
+  return apiFetch<{ report: string; cached: boolean }>(`/players/${id}/report`, { method: 'POST' }, 60_000)
+}

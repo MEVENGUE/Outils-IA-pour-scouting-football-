@@ -1,0 +1,11 @@
+.report-layout { margin-top: 1.5rem; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0,1.3fr); gap: 1rem; line-height: 1.75 }
+.report-layout > * { padding: clamp(16px,2vw,28px); background: var(--surface); border-radius: 14px; border: 1px solid var(--border); overflow-wrap: anywhere }
+.report-layout article { background: linear-gradient(125deg, var(--brand-tint),transparent 80%); border-color: var(--brand-border) }
+.report-layout h3 { margin-top: 0; display: flex; align-items: center; gap: .55rem }
+.report-layout h4,.report-layout svg { color: var(--primary) }
+.report-layout .btn-primary svg { color: currentColor }
+.report-layout p { white-space: pre-line }
+.report-layout small { display: block; margin-top: 1rem; line-height: 1.6; color: var(--muted) }
+.report-layout h4 { margin: 1.25rem 0 0 }
+.report-layout h4 + p { margin-top: .2rem }
+@media (max-width: 760px) { .report-layout { grid-template-columns: minmax(0, 1fr) } .report-layout article { order: -1 } }

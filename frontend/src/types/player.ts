@@ -26,6 +26,8 @@ export interface Player {
   stats_available?: boolean | null
   stats_season?: string | null
   stats_source?: string | null
+  source_wikipedia?: string | null
+  report_generated_at?: string | null
   source_transfermarkt?: string | null
 }
 

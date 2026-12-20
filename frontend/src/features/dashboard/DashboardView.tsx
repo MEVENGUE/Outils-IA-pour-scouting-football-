@@ -1,4 +1,4 @@
-import { ArrowLeft, FileText, GitCompareArrows, Star, UserRoundSearch } from 'lucide-react'
+import { ArrowLeft, FileText, GitCompareArrows, RefreshCw, Star, UserRoundSearch } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { noteKey } from './notes'
 import PlayerProfileCard from './PlayerProfileCard'
@@ -8,7 +8,7 @@ import './DashboardView.css'
 
 export default function DashboardView() {
   const {
-    player, loading, error, cancelSearch, watchlistIds, toggleWatchlist,
+    player, loading, error, searchPlayer, cancelSearch, watchlistIds, toggleWatchlist,
     setActiveView, comparePlayer,
   } = useApp()
 
@@ -52,8 +52,9 @@ export default function DashboardView() {
         )}
         <button className="btn" onClick={() => comparePlayer(player)}><GitCompareArrows size={16} aria-hidden /> Comparer</button>
         <button className="btn" onClick={() => setActiveView('reports')}>
-          <FileText size={16} aria-hidden /> Rapport
+          <FileText size={16} aria-hidden /> Rapport IA et PDF
         </button>
+        <button className="btn" onClick={() => void searchPlayer(player.name)}><RefreshCw size={16}/> Actualiser en ligne</button>
       </PlayerProfileCard>
       <div className="scout-detail">
         <PerformanceCharts player={player} key={key ?? player.name} />

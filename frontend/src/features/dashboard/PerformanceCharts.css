@@ -63,7 +63,7 @@
 }
 
 .score-toggle button[aria-pressed=true] {
-  background: #64f3bc1c;
+  background: var(--brand-tint);
   color: var(--primary);
 }
 
@@ -72,14 +72,14 @@
 }
 
 .scout-goals div:nth-child(2) dd {
-  color: #8bc7ff;
+  color: var(--accent);
 }
 
 .score-share {
   height: 7px;
   border-radius: 6px;
   overflow: hidden;
-  background: #8bc7ff;
+  background: var(--accent);
   margin-top: .75rem;
 }
 

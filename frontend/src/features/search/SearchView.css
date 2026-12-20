@@ -1,7 +1,7 @@
 .sc-banner {
   position: relative; isolation: isolate; overflow: hidden; border-radius: 20px;
-  background: radial-gradient(ellipse at 86% 45%, #16604a 0, transparent 53%), linear-gradient(117deg, #102223, #0d2923 70%, #164735);
-  border: 1px solid #96ffce26;
+  background: radial-gradient(ellipse at 86% 45%, #912c1e 0, transparent 53%), linear-gradient(117deg, var(--card), #27191b 65%, #59231c);
+  border: 1px solid var(--brand-border);
 }
 .tactics {
   position: absolute; z-index: -1; height: 128%; top: -17%; right: 0;
@@ -11,24 +11,24 @@
 .sc-kicker { color: var(--primary); font-weight: 650; text-transform: uppercase; letter-spacing: .16em; font-size: .68rem; display:flex; align-items:center; gap: .6rem }
 .sc-kicker::before { content: ''; width: 23px; height: 2px; background: currentColor }
 .sc-intro h1 { margin: .55rem 0 1.15rem; font-size: clamp(1.9rem, 3.1vw, 3.2rem); letter-spacing: -.05em; font-weight: 700 }
-.sc-counters { display: flex; align-items: center; color: #b6cdc6; font-size: .83rem }
-.sc-counters span + span { margin-left: 1.25rem; padding-left: 1.25rem; border-left: 1px solid #dafff232 }
-.sc-counters b { color: #f0fff6; font-weight: 650; margin-right: .18rem; font-variant-numeric: tabular-nums }
+.sc-counters { display: flex; align-items: center; color: #d3cbca; font-size: .83rem }
+.sc-counters span + span { margin-left: 1.25rem; padding-left: 1.25rem; border-left: 1px solid #ffffff32 }
+.sc-counters b { color: var(--text); font-weight: 650; margin-right: .18rem; font-variant-numeric: tabular-nums }
 .sc-tools { margin: 1.45rem 0 1.15rem; display: grid; grid-template-columns: minmax(200px,1fr) minmax(145px, auto) auto auto; gap: .65rem }
 .sc-tools .input { height: 46px; background: var(--surface); width: 100% }
-.sc-tools .input:hover { border-color: #ffffff30 }
+.sc-tools .input:hover:not(:focus) { border-color: #ffffff30 }
 .sc-field { position: relative }
 .sc-field svg { position: absolute; top: 14px; left: 15px; color: var(--muted); pointer-events: none }
 .sc-field .input { padding-left: 2.65rem }
 .sc-tools select.input { max-width: 220px }
-.sc-table { overflow: hidden; background: #0e1617 }
+.sc-table { overflow: hidden; background: var(--surface) }
 .sc-table ul { margin: 0; padding: 0 }
 .sc-row {
   display: grid; grid-template-columns: minmax(170px,1.5fr) minmax(110px,1.1fr) 1fr .95fr 120px;
   column-gap: 1rem; align-items: center; padding: .6rem clamp(14px, 1.7vw, 32px); font-size: .84rem;
-  color: #cbd9d9; border-top: 1px solid #ffffff0f; min-height: 67px; overflow-wrap: anywhere;
+  color: #d5d5da; border-top: 1px solid #ffffff0f; min-height: 67px; overflow-wrap: anywhere;
 }
-li.sc-row:hover, .sc-row:focus-within { background: #70f5b507 }
+li.sc-row:hover, .sc-row:focus-within { background: #fe381e0c }
 .sc-heading { color: var(--muted); font-size: .69rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 550; background: #ffffff04; border: 0; min-height: 46px }
 .sc-heading span:last-child { padding-left: 15px }
 .sc-identity {
@@ -40,18 +40,14 @@ li.sc-row:hover, .sc-row:focus-within { background: #70f5b507 }
 .sc-identity small { display: none; color: var(--muted); font-weight: 400 }
 .sc-value { font-weight: 550; color: var(--text); font-variant-numeric: tabular-nums }
 .sc-meter { display: block; margin-top: 4px; background: #ffffff0e; width: min(94px,85%); height: 3px; border-radius: 4px }
-.sc-meter i { display: block; height: 100%; background: #6de6af; border-radius: inherit }
+.sc-meter i { display: block; height: 100%; background: var(--brand); border-radius: inherit }
 li .sc-date { color: var(--muted); font-size: .8rem }
 .sc-actions { display: flex; gap: 5px }
 .sc-actions .icon-btn[aria-pressed=true] { color: #ffce75; background: #ffce7511 }
 .sc-legend { font-size: .77rem; color: var(--muted); margin: .85rem .25rem }
 .sc-more { display: flex; margin: .65rem auto 1rem }
-.sc-import { width: 440px; padding: 1.5rem }
-.sc-import form { display: grid; gap: 1rem }
-.sc-import .view-header { flex-direction: row; align-items: center; flex-wrap: nowrap }
-.sc-import .view-actions { justify-content: flex-end; margin-top: .5rem }
-.sc-import .input { margin-top: .45rem }
-.sc-import p { line-height: 1.6; margin: 0; color: var(--muted) }
+.sc-feedback { margin-bottom: 1rem; padding: .8rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere }
+.sc-feedback button { flex-shrink: 0 }
 @media (min-width: 901px) and (max-width: 1100px), (max-width: 780px) {
   .sc-row { grid-template-columns: 1.5fr 1fr .9fr 120px; column-gap: .5rem }
   .sc-club { display: none }
@@ -65,7 +61,7 @@ li .sc-date { color: var(--muted); font-size: .8rem }
   .sc-tools { margin: 1rem 0; gap: .5rem; grid-template-columns: 1.15fr 1fr }
   .sc-tools .btn { grid-column: 1/-1 }
   .sc-tools select.input { font-size: .84rem }
-  .sc-intro { padding: 22px 18px }
+  .sc-intro { padding: 22px 18px; background: linear-gradient(90deg, #19191de6, #19191d80 67%, transparent) }
   .sc-intro h1 { font-size: clamp(1.49rem, 6.4vw, 2rem) }
   .tactics { right: -145px; opacity: .6; mask-image: linear-gradient(90deg,transparent 25%,black 68%) }
   .sc-counters { font-size: .76rem }

@@ -1,19 +1,26 @@
 :root {
   color-scheme: dark;
   scrollbar-width: thin;
-  scrollbar-color: #314741 var(--bg);
-  --bg: #090f10;
-  --surface: #0e1617;
-  --card: #10191a;
-  --border: #ffffff17;
-  --primary: #70f5b5;
-  --primary-soft: #92ffd1;
-  --accent: #94cdfd;
-  --success: #70f5b5;
+  scrollbar-color: var(--scrollbar) var(--bg);
+  --scrollbar: #525258;
+  --bg: #0c0c0e;
+  --surface: #121215;
+  --card: #19191d;
+  --border: #ffffff1c;
+  /* The logo red is for graphics. Text and filled controls need different contrast. */
+  --brand: #fe381e;
+  --brand-tint: #fe381e1a;
+  --brand-border: #fe381e52;
+  --primary: #ff7c68;
+  --primary-soft: #ffad9e;
+  --action: #da2d16;
+  --on-action: #fff;
+  --accent: #8bc7ff;
+  --success: #70df97;
   --warning: #ffd48c;
   --danger: #ff8291;
-  --text: #f0f6f5;
-  --muted: #9aadae;
+  --text: #fafafa;
+  --muted: #b0b0b9;
   --radius: 16px;
   --sidebar-width: 226px;
   --topbar-height: 68px;
@@ -21,7 +28,7 @@
   --bp-tablet: 1024px;
   --bp-mobile: 900px;
   --bp-phone: 640px;
-  --glow: 0 0 0 3px #70f5b514;
+  --glow: 0 0 0 3px var(--brand-tint);
   font-family: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
@@ -40,6 +47,26 @@ body,
 
 body {
   -webkit-font-smoothing: antialiased;
+}
+
+/* Keep the globe centered and omit the lettering in the two compact headers. */
+.brand-mark {
+  position: relative;
+  flex: none;
+  width: 42px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 24%;
+  background: #fff;
+}
+
+.brand-mark img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 132%;
+  transform: translate(-50%, -40.5%);
+  clip-path: inset(0 0 25.5%);
 }
 
 button,
@@ -71,7 +98,7 @@ textarea {
 }
 
 .glass {
-  background: #10191aef;
+  background: #19191def;
   backdrop-filter: blur(24px);
   border: 1px solid var(--border);
 }
@@ -93,9 +120,15 @@ textarea {
   color: var(--muted);
 }
 
+.badge.metric {
+  color: var(--primary);
+  border-color: var(--brand-border);
+  background: var(--brand-tint);
+}
+
 .badge.success {
   color: var(--success);
-  border-color: rgba(0, 210, 106, 0.35);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
 }
 
 .badge.warning {
@@ -117,15 +150,15 @@ textarea {
 }
 
 .btn:hover {
-  border-color: #70f5b55c;
+  border-color: var(--brand-border);
   box-shadow: var(--glow);
 }
 
 .btn-primary {
-  background: var(--primary);
-  color: #042116;
+  background: var(--action);
+  color: var(--on-action);
   font-weight: 650;
-  border-color: #70f5b58c;
+  border-color: var(--brand);
 }
 
 .btn-primary:disabled {
@@ -144,7 +177,7 @@ textarea {
 
 .input:focus {
   outline: none;
-  border-color: #70f5b58c;
+  border-color: var(--primary);
   box-shadow: var(--glow);
 }
 
@@ -159,7 +192,7 @@ textarea {
   border-radius: 10px;
   border: 1px solid rgba(255, 61, 87, 0.35);
   background: rgba(255, 61, 87, 0.08);
-  color: #ff8a98;
+  color: var(--danger);
 }
 
 body { font-size: .9rem; line-height: 1.5 }
@@ -169,18 +202,18 @@ button { color: inherit; cursor: pointer }
 button:disabled, .btn:disabled { opacity: .5; cursor: not-allowed }
 button, .input { min-width: 0 }
 .btn, .input { font-size: .84rem; line-height: 1.45; min-height: 42px }
-.btn-primary:enabled:hover { background: #98ffcf }
-.input::placeholder { color: #93a6a8 }
+.btn-primary:not(:disabled):hover { background: #c52410; border-color: var(--primary) }
+.input::placeholder { color: var(--muted) }
 select.input { cursor: pointer; padding: .65rem .75rem; width: auto; min-width: 0; max-width: 100% }
 select option { background: var(--surface); color: var(--text) }
 .icon-btn {
   display: inline-grid; place-items: center; padding: 0; color: var(--muted);
   border-radius: 9px; width: 36px; height: 36px; background: none; border: 1px solid transparent;
 }
-.icon-btn:hover, .icon-btn[aria-pressed=true] { background: #70f5b510; color: var(--primary) }
+.icon-btn:hover, .icon-btn[aria-pressed=true] { background: var(--brand-tint); color: var(--primary) }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
 dialog { background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 18px; max-width: calc(100vw - 24px) }
-dialog::backdrop { background: #010808ae; backdrop-filter: blur(6px) }
+dialog::backdrop { background: #050507ae; backdrop-filter: blur(6px) }
 body:has(dialog[open]) { overflow: hidden }
 @media (max-width: 640px) { input.input, textarea.input, select.input { font-size: 1rem } }
 @media (prefers-reduced-motion: reduce) {

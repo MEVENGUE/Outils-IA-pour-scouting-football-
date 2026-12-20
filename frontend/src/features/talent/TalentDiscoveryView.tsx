@@ -32,7 +32,7 @@ export default function TalentDiscoveryView() {
           <button className="btn list-row" key={player.id} onClick={() => openPlayer(player)}>
             <strong>{player.name}</strong>
             <span className="list-row__meta">{player.current_club} · {measure === 'value' ? formatDate(player.updated_at) : player.stats_season ?? 'Saison inconnue'}</span>
-            <span className="badge success">{measure === 'value' ? formatValue(player.market_value) : n}</span>
+            <span className="badge metric">{measure === 'value' ? formatValue(player.market_value) : n}</span>
           </button>
         ))}
       </div>

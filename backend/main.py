@@ -7,7 +7,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import sqlite3
-import requests
 import sys
 import os
 from dotenv import load_dotenv
@@ -17,6 +16,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)  # important sur Railway
 
 from scraping.scraper import scrape_and_save_player_data
+from scout_ai import complete, report_messages
 
 # Import du module de base de données centralisé
 from database import (
@@ -69,7 +69,6 @@ _load_env_files()
 # Récupère la clé API depuis la variable d'environnement
 # Si la variable n'existe pas, utilise une valeur par défaut vide (à configurer)
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
 
 def openai_available() -> bool:
     return bool(OPENAI_API_KEY and OPENAI_API_KEY.strip())
@@ -114,7 +113,7 @@ def health_check():
 def ai_proxy(body: dict):
     """Les appels IA restent explicites, distincts des lectures et des imports."""
     if not openai_available():
-        raise HTTPException(status_code=503, detail="Assistant IA non configuré sur le serveur.")
+        raise HTTPException(status_code=503, detail="ai_unconfigured")
 
     messages = body.get("messages")
     if not messages:
@@ -126,25 +125,27 @@ def ai_proxy(body: dict):
                 raise HTTPException(status_code=400, detail="Question manquante.") from None
         messages = [{"role": "user", "content": prompt}]
 
-    try:
-        response = requests.post(
-            OPENAI_API_URL,
-            headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
-            json={
-                "model": body.get("model", "gpt-4o-mini"),
-                "messages": messages,
-                "temperature": body.get("temperature", 0.7),
-                "max_tokens": body.get("max_tokens", 1000),
-            },
-            timeout=(5, 40),
+    content = complete(OPENAI_API_KEY, messages, tokens=1200)
+    return {"choices": [{"message": {"role": "assistant", "content": content}}]}
+
+
+@app.post("/players/{player_id}/report")
+def generate_report(player_id: int):
+    player = db_get_player_by_id(player_id)
+    if not player:
+        raise HTTPException(404, detail="Joueur introuvable.")
+    if player.get("report_generated_at") and player.get("scouting_report"):
+        return {"report": player["scouting_report"], "cached": True}
+    content = complete(OPENAI_API_KEY, report_messages(player))
+    with closing(get_db_connection()) as conn, conn:
+        saved = conn.execute(
+            "UPDATE players SET scouting_report = ?, report_generated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND updated_at IS ?",
+            (content, player_id, player["updated_at"]),
         )
-        response.raise_for_status()
-        return response.json()
-    except requests.Timeout:
-        raise HTTPException(status_code=504, detail="Délai de réponse de l’assistant dépassé.") from None
-    except (requests.RequestException, ValueError):
-        # La réponse du fournisseur peut contenir des fragments de clé ou de document.
-        raise HTTPException(status_code=502, detail="Assistant IA momentanément indisponible.") from None
+        if not saved.rowcount:
+            raise HTTPException(409, detail="profile_changed")
+    return {"report": content, "cached": False}
 
 
 class PlayerRequest(BaseModel):

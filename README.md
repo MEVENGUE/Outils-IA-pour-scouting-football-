@@ -125,7 +125,7 @@ flowchart TB
 
 ## 🛠️ Stack technique
 
-**Backend** — FastAPI · SQLite · BeautifulSoup · curl_cffi / cloudscraper · requests
+**Backend** — FastAPI · SQLite · BeautifulSoup · requests
 
 **Frontend** — React 19 · TypeScript · Vite 6 · TanStack Query · Framer Motion · Recharts · Lucide · jsPDF · pdf.js · react-globe.gl
 
@@ -175,7 +175,7 @@ Application : [http://localhost:5173](http://localhost:5173)
 2. Marquer deux joueurs avec l’étoile. Dans **Joueurs suivis**, les sélectionner pour comparer leurs profils ou exporter la liste au format CSV.
 3. Ajouter une observation sur une fiche et ouvrir **Rapport**. Le PDF ne reprend les notes que si la case correspondante est cochée.
 
-Une base vide est initialisée avec les sept fiches du 11 décembre 2025 de `backend/scraping/players.db`. Ces données sont historiques. Le club et la valeur de marché sont ceux de la fiche. Les statistiques non vérifiables restent à `null`. Une base contenant déjà des joueurs est conservée. Le bouton **Ajouter un joueur** ouvre une fiche connue ou demande un import externe, selon le nom saisi et la disponibilité des sources.
+Une base vide est initialisée avec les sept fiches du 11 décembre 2025 de `backend/scraping/players.db`. Ces données sont historiques. Le club et la valeur de marché sont ceux de la fiche. Les statistiques non vérifiables restent à `null`. Une base contenant déjà des joueurs est conservée. Le bouton **Rechercher en ligne** interroge les sources publiques. Entrée ouvre un résultat local unique ou lance une recherche si le filtre ne renvoie rien. **Actualiser en ligne** lance une nouvelle collecte. La couverture dépend des sources disponibles et des homonymes.
 
 Les notes, les résumés de documents et le suivi sont propres au navigateur. Les notes ne sont pas envoyées à l’IA. L’analyse d’un document transmet à OpenAI son nom et les 12 000 premiers caractères extraits. Les rapports locaux ne nécessitent aucune clé.
 
@@ -219,6 +219,10 @@ OPENAI_API_KEY=sk-...
 ```env
 VITE_API_URL=http://127.0.0.1:8000
 ```
+
+En production, configurer uniquement le service backend avec la clé. Le site Vercel utilise par défaut le domaine Railway du projet, surchargeable par `VITE_API_URL`. En développement, la cible par défaut reste 127.0.0.1:8000. Les rapports reposent sur les données du serveur. L’analyse IA est lancée sur demande et la réponse est enregistrée avec le profil. Le serveur limite les appels du modèle par processus.
+
+Sur une instance sans volume persistant, les ajouts peuvent disparaître au redéploiement. La variable serveur facultative `XSCOUT_INITIAL_PLAYERS` reçoit le tableau JSON des profils à reprendre en conservant leurs identifiants si la base est vide. En son absence, l’archive du dépôt est utilisée.
 
 > La clé OpenAI ne doit **jamais** être exposée côté frontend. Seul le backend appelle OpenAI.
 
@@ -281,6 +285,7 @@ Outils-IA-pour-scouting-football-/
 | `GET` | `/player-by-name/{name}` | Recherche partielle |
 | `GET` | `/countries` | Pays des joueurs indexés |
 | `GET` | `/analytics/player-stats` | Agrégats statistiques |
+| `POST` | `/players/{id}/report` | Génération IA à partir de la fiche en base, réutilisée jusqu’à son actualisation |
 | `POST` | `/ai` | Proxy Copilot / analyse documentaire |
 
 **Exemple — scrape joueur**
@@ -299,9 +304,9 @@ Documentation interactive : `/docs`
 
 1. **Normalisation du nom** — comparaison locale sans distinction de casse ou d’accents
 2. **Transfermarkt** — profil, club, valeur marchande, photo  
-3. **Stats saison** — API `ceapi/player/{id}/performance` (prioritaire)  
-4. **FBref** — fallback si disponible (curl_cffi / cloudscraper)  
-5. **Wikipedia / Wikidata** — enrichissement biographique  
+3. **Stats saison** — statistiques publiques de Transfermarkt si accessibles.
+4. **FBref** intervient si les données sont accessibles.
+5. **Wikipedia / Wikidata** — identité et, si disponibles, matchs et buts de championnat avec saison.
 6. **OpenAI** — analyse sur demande uniquement
 
 ---

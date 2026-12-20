@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, ChevronRight, GitCompareArrows, Plus, Search, Star, X } from 'lucide-react'
+import { ChevronRight, GitCompareArrows, Globe2, Search, Star, X } from 'lucide-react'
 import { fetchPlayers } from '../../api/players'
 import { useApp } from '../../context/AppContext'
 import type { Player } from '../../types/player'
@@ -61,45 +61,11 @@ function PlayerRow({ player, max }: { player: Player; max: number }) {
   )
 }
 
-function ImportPlayer({ initial }: { initial: string }) {
-  const { searchPlayer, error, loading, cancelSearch } = useApp()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [name, setName] = useState('')
-  return (
-    <>
-      <button className="btn btn-primary" onClick={() => {
-        setName(initial)
-        dialog.current?.showModal()
-      }}><Plus size={17} /> Ajouter un joueur</button>
-      <dialog ref={dialog} className="sc-import" onClose={cancelSearch} aria-labelledby="import-title">
-        <form onSubmit={event => { event.preventDefault(); void searchPlayer(name) }}>
-          <div className="view-header">
-            <h2 id="import-title">Ajouter un joueur</h2>
-            <button type="button" className="icon-btn" aria-label="Fermer" onClick={() => dialog.current?.close()}><X size={20} /></button>
-          </div>
-          <p>Si la fiche existe, elle s’ouvre directement. Sinon, X-SCOUT recherche le nom sur Transfermarkt et Wikidata puis enregistre le profil trouvé.</p>
-          <label>Nom du joueur
-            <input className="input" placeholder="Prénom et nom" required maxLength={100} disabled={loading}
-              value={name} onChange={event => { if (error) cancelSearch(); setName(event.target.value) }} />
-          </label>
-          {error && <div role="alert" className="error-banner">{error}</div>}
-          <div className="view-actions">
-            <button className="btn" type="button" onClick={() => dialog.current?.close()}>Annuler</button>
-            <button className="btn btn-primary" disabled={loading || !name.trim()}>
-              {loading ? 'Recherche en cours…' : 'Rechercher'} <ArrowUpRight size={16}/>
-            </button>
-          </div>
-        </form>
-      </dialog>
-    </>
-  )
-}
-
 const defaults = { query: '', club: '', sort: 'value' }
 
 export default function SearchView() {
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ['players'], queryFn: () => fetchPlayers() })
-  const { watchlistIds, openPlayer } = useApp()
+  const { watchlistIds, openPlayer, searchPlayer, loading, cancelSearch, error } = useApp()
   const [filters, setFilters] = useState(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem('xscout-filters') ?? '{}')
@@ -107,8 +73,11 @@ export default function SearchView() {
         ? saved as typeof defaults : defaults
     } catch { return defaults }
   })
+  const [hint, setHint] = useState(false)
   const [limit, setLimit] = useState(25)
   function change(patch: Partial<typeof defaults>) {
+    setHint(false)
+    if (error || loading) cancelSearch()
     const next = { ...filters, ...patch }
     setLimit(25)
     setFilters(next)
@@ -152,11 +121,13 @@ export default function SearchView() {
       <div className="sc-tools">
         <div className="sc-field">
           <Search size={18} />
-          <input id="player-search" className="input" type="search" aria-label="Filtrer par joueur, club, pays ou poste"
+          <input id="player-search" maxLength={100} className="input" type="search" aria-label="Filtrer par joueur, club, pays ou poste"
             value={filters.query} onChange={e => change({query: e.target.value})}
             onKeyDown={e => {
-              if (e.key === 'Enter' && results.length === 1) openPlayer(results[0])
-            }} placeholder="Joueur, club, pays ou poste…" />
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing || loading) return
+              if (results.length === 1 && !e.shiftKey) openPlayer(results[0])
+              else if (filters.query.trim() && (results.length === 0 || e.shiftKey)) void searchPlayer(filters.query)
+            }} placeholder="Saisir un nom de joueur, un club ou un pays…" />
         </div>
         <select className="input" aria-label="Club" value={filters.club} onChange={e => change({club:e.target.value})}>
           <option value="">Tous les clubs</option>
@@ -165,8 +136,19 @@ export default function SearchView() {
         <select className="input" aria-label="Trier par" value={filters.sort} onChange={e => change({sort:e.target.value})}>
           <option value="value">Valeur ↓</option><option value="name">Nom A–Z</option><option value="date">Plus récents</option>
         </select>
-        <ImportPlayer initial={filters.query} />
+        <button className="btn btn-primary" disabled={loading} onClick={() => {
+          if (!filters.query.trim()) { setHint(true); document.getElementById('player-search')?.focus() }
+          else void searchPlayer(filters.query)
+        }}><Globe2 size={17} />{loading ? 'Recherche…' : 'Rechercher en ligne'}</button>
       </div>
+      {hint && <p role="status">Saisissez le prénom et le nom du joueur à rechercher dans les sources publiques.</p>}
+      {loading && <div className="sc-feedback card" role="status">
+        <span>Recherche de <strong>{filters.query}</strong> dans les sources publiques…</span>
+        <button className="btn" onClick={cancelSearch}>Annuler</button>
+      </div>}
+      {error && <div className="sc-feedback error-banner" role="alert">
+        {error}<button className="icon-btn" aria-label="Fermer le message" onClick={cancelSearch}><X size={18}/></button>
+      </div>}
       {isError && <div role="alert" className="error-banner">Base de joueurs indisponible. {data && 'Dernières fiches en mémoire.'} <button className="btn" onClick={() => void refetch()}>Réessayer</button></div>}
       {isPending && <div className="skeleton view-fallback" aria-label="Chargement des fiches" />}
       {data && <div className="card sc-table">
@@ -174,8 +156,8 @@ export default function SearchView() {
           <span aria-live="polite">Joueurs ({results.length})</span><span className="sc-club">Club</span>
           <span>Valeur estimée</span><span className="sc-date">Données du</span><span>Actions</span>
         </div>
-        {results.length === 0 && <div className="empty-state">
-          <p>{players.length ? 'Aucun profil ne correspond à ces critères.' : 'Ajoutez un joueur pour commencer.'}</p>
+        {results.length === 0 && !loading && <div className="empty-state">
+          <p>{filters.query.trim() ? 'Aucune fiche locale. Appuyez sur Entrée pour lancer une recherche en ligne.' : 'Aucun joueur ne correspond aux filtres.'}</p>
           {players.length > 0 && <button className="btn" onClick={() => change(defaults)}>Effacer les filtres</button>}
         </div>}
         <ul>{results.slice(0, limit).map(player => <PlayerRow key={player.id ?? player.name} player={player} max={max} />)}</ul>

@@ -4,6 +4,7 @@
 from contextlib import closing
 from pathlib import Path
 import re
+import json
 import sqlite3
 import unicodedata
 import os
@@ -53,8 +54,23 @@ def init_db():
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         _create_tables(conn.cursor())
-        if not conn.execute("SELECT 1 FROM players LIMIT 1").fetchone() and SEED_PATH.is_file():
-            _import_archive(conn)
+        if not conn.execute("SELECT 1 FROM players LIMIT 1").fetchone():
+            initial = os.getenv("XSCOUT_INITIAL_PLAYERS")
+            if initial:
+                _import_profiles(conn, json.loads(initial))
+            elif SEED_PATH.is_file():
+                _import_archive(conn)
+
+
+def _import_profiles(conn, profiles):
+    """Réamorçage facultatif depuis un export du service, avec ses identifiants."""
+    keys = ("id", "name", "age", "nationality", "current_club", "position",
+            "market_value", "height", "weight", "source_transfermarkt", "image_url",
+            "created_at", "updated_at", "contract_expires", "source_wikipedia", "scouting_report")
+    conn.executemany(
+        f"INSERT INTO players ({', '.join(keys)}, stats_available) VALUES ({', '.join('?' for _ in keys)}, 0)",
+        [tuple(row.get(k) for k in keys) for row in profiles],
+    )
 
 
 def _import_archive(conn):
@@ -143,7 +159,8 @@ def _create_tables(cur):
         "goals_per_match": "REAL", "assists_per_match": "REAL", "contract_expires": "TEXT",
         "position_tm": "TEXT", "position_fbref": "TEXT", "created_at": "TEXT", "updated_at": "TEXT",
         "stats_available": "INTEGER", "stats_source": "TEXT", "stats_season": "TEXT",
-        "wikidata_qid": "TEXT", "fbref_url": "TEXT",
+        "wikidata_qid": "TEXT", "fbref_url": "TEXT", "source_wikipedia": "TEXT",
+        "report_generated_at": "TEXT",
     }
     for column, kind in additions.items():
         if column not in columns:
@@ -200,6 +217,8 @@ def save_player_to_db(player_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
         if previous:
             player_id = previous["id"]
+            values["report_generated_at"] = None
+            values["scouting_report"] = None
             assignments = ", ".join(f"{key} = ?" for key in values)
             conn.execute(
                 f"UPDATE players SET {assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?",

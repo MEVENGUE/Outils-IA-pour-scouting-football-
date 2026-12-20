@@ -16,6 +16,7 @@ def client(tmp_path, monkeypatch):
     def offline(*args, **kwargs):
         pytest.fail("Appel réseau inattendu")
 
+    monkeypatch.delenv("XSCOUT_INITIAL_PLAYERS", raising=False)
     monkeypatch.setattr(database, "DB_PATH", tmp_path / "players.db")
     monkeypatch.setattr(main, "OPENAI_API_KEY", "")
     monkeypatch.setattr(requests.sessions.Session, "request", offline)
@@ -132,3 +133,49 @@ def test_import_never_replaces_a_namesake(client):
     })
     assert other is None
     assert database.get_player_by_id(first["id"])["current_club"] == "A"
+
+
+def test_ai_report_uses_database_and_reuses_result(client, monkeypatch):
+    assert client.post("/players/8/report").status_code == 503
+    assert client.post("/players/9999/report").status_code == 404
+    monkeypatch.setattr(main, "OPENAI_API_KEY", "configured-for-test")
+    response = Mock(status_code=200)
+    response.json.return_value = {"choices": [{"message": {"content": "Profil synthétique"}}]}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(requests, "post", post)
+    one = client.post("/players/8/report", json={"notes": "private", "goals": 999})
+    assert one.json() == {"report": "Profil synthétique", "cached": False}
+    content = post.call_args.kwargs["json"]["messages"][-1]["content"]
+    assert "Mbappé" in content and "private" not in content and "goals" not in content
+    assert client.post("/players/8/report").json()["cached"] is True
+    post.assert_called_once()
+    assert database.get_player_by_id(8)["report_generated_at"]
+    database.save_player_to_db({"name": "Kylian Mbappé", "current_club": "Nouveau club"})
+    assert not database.get_player_by_id(8)["report_generated_at"]
+
+
+@pytest.mark.parametrize("status, code, public", [
+    (401, "invalid_api_key", "ai_auth"),
+    (429, "insufficient_quota", "ai_quota"),
+    (429, "rate_limit_exceeded", "ai_rate_limit"),
+])
+def test_ai_errors_are_sanitized(client, monkeypatch, status, code, public):
+    monkeypatch.setattr(main, "OPENAI_API_KEY", "configured-for-test")
+    response = Mock(status_code=status)
+    response.json.return_value = {"error": {"code": code, "message": "secret provider detail"}}
+    monkeypatch.setattr(requests, "post", Mock(return_value=response))
+    result = client.post("/players/8/report")
+    assert result.status_code in (429, 502)
+    assert result.json() == {"detail": public}
+    assert database.get_player_by_id(8)["scouting_report"] is None
+
+
+def test_bootstrap_existing_service_profiles(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "restored.db")
+    monkeypatch.setenv("XSCOUT_INITIAL_PLAYERS", '[{"id":33,"name":"A","goals":0}]')
+    database.init_db()
+    player, = database.list_players()
+    assert player["id"] == 33 and player["goals"] is None
+    monkeypatch.setenv("XSCOUT_INITIAL_PLAYERS", '[{"id":33,"name":"B"}]')
+    database.init_db()
+    assert database.get_player_by_id(33)["name"] == "A"

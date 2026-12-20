@@ -1,7 +1,9 @@
 import { makeReportPdf } from './pdf'
 import { Download, Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { askCopilot } from '../../api/ai'
+import { createPlayerReport } from '../../api/players'
+import { useQueryClient } from '@tanstack/react-query'
+import './ReportsView.css'
 import { useApp } from '../../context/AppContext'
 import { formatDate, countryName, positionName, formatValue } from '../../utils/profile'
 import { getPlayerNote, transfermarktProfile } from '../dashboard/notes'
@@ -21,13 +23,17 @@ function facts(player: Player) {
   } else lines.push('Statistiques de match indisponibles.')
   const source = transfermarktProfile(player.source_transfermarkt)
   if (source) lines.push('Source : ' + source.href)
+  if (player.source_wikipedia?.startsWith('https://en.wikipedia.org/wiki/')) lines.push('Statistiques : ' + player.source_wikipedia)
   return lines.join('\n')
 }
 
 export default function ReportsView() {
   const { player, aiStatus, setActiveView } = useApp()
   const [include, setInclude] = useState(false)
-  const [analysis, setAnalysis] = useState('')
+  const cache = useQueryClient()
+  const reportKey = ['report', player?.id, player?.updated_at]
+  const [analysis, setAnalysis] = useState(() =>
+    cache.getQueryData<string>(reportKey) ?? (player?.report_generated_at ? player.scouting_report ?? '' : ''))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!player) return <section className="card empty-state">
@@ -46,9 +52,14 @@ export default function ReportsView() {
     setBusy(true)
     setError('')
     try {
-      const result = await askCopilot('Prépare un rapport de recrutement qui sépare faits, données manquantes et pistes à vérifier sur le terrain.', player)
-      setAnalysis(result.content)
-    } catch { setError('Analyse IA indisponible. La fiche reste exportable en PDF.') }
+      if (!player?.id) throw new Error('Choisissez une fiche enregistrée.')
+      const result = await createPlayerReport(player.id)
+      cache.setQueryData(reportKey, result.report)
+      setAnalysis(result.report)
+      void cache.invalidateQueries({queryKey: ['players']})
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Analyse IA indisponible.')
+    }
     finally { setBusy(false) }
   }
 
@@ -62,20 +73,35 @@ export default function ReportsView() {
   return (
     <section className="card view-card">
       <div className="view-header">
-        <div><h2>Rapport · {player.name}</h2><p>Le PDF reprend l’aperçu ci-dessous.</p></div>
+        <div><h2>Rapport · {player.name}</h2><p>Le PDF inclut la fiche et toute analyse générée.</p></div>
         <div className="view-actions">
           <button className="btn" onClick={() => setActiveView('dashboard')}>Voir la fiche</button>
-          <button className="btn btn-primary" onClick={() => void exportPdf(player.name)}><Download size={16}/> Exporter en PDF</button>
+          <button className="btn btn-primary" disabled={busy} onClick={() => void exportPdf(player.name)}><Download size={16}/> Exporter en PDF</button>
         </div>
       </div>
-      <article style={{ whiteSpace: 'pre-wrap', lineHeight: 1.9, overflowWrap: 'anywhere', paddingBlock: '1.5rem' }}>{report}</article>
-      {note && <label><input type="checkbox" checked={include} onChange={e => setInclude(e.target.checked)} /> Inclure mes notes dans le PDF</label>}
-      <hr style={{ marginBlock: '1.4rem', border: '1px solid var(--border)' }}/>
-      {aiStatus === 'ready' ? <>
-        <p>La génération transmet uniquement les données de la fiche à OpenAI. Les notes restent locales.</p>
-        <button className="btn" disabled={busy} onClick={generate}><Sparkles size={16}/>{busy ? 'Rédaction…' : 'Générer une analyse IA'}</button>
-      </> : <span style={{color:'var(--muted)'}}>L’analyse IA est indisponible. Le rapport est préparé localement.</span>}
-      {error && <p role="alert" className="error-banner">{error}</p>}
+      <div className="report-layout">
+        <aside>
+          <h3>Fiche de référence</h3>
+          <p>{facts(player)}</p>
+          {note && <label><input type="checkbox" checked={include} onChange={e => setInclude(e.target.checked)} /> Inclure mes notes dans le PDF</label>}
+          {include && note && <p>{note}</p>}
+        </aside>
+        <article>
+          <h3><Sparkles size={18}/> Analyse de recrutement</h3>
+          {analysis ? <>
+            <small>Analyse IA à vérifier avec vos observations de terrain</small>
+            {analysis.split(/\n{2,}/).map((part,i) => {
+              const [title, ...body] = part.split('\n')
+              return <div key={i}>{body.length > 0 && <h4>{title}</h4>}<p>{body.length ? body.join('\n') : part}</p></div>
+            })}
+          </> : aiStatus === 'ready' ? <>
+            <p>Obtenez une synthèse du profil, des performances disponibles et des points à vérifier lors du prochain match.</p>
+            <button className="btn btn-primary" disabled={busy} onClick={generate}><Sparkles size={16}/>{busy ? 'Rédaction en cours…' : 'Générer le rapport IA'}</button>
+            <small>Seules les données sportives de la fiche sont envoyées à OpenAI. Le rapport est partagé sur X-SCOUT. Vos notes restent locales.</small>
+          </> : <p>L’IA est indisponible sur ce serveur. Vous pouvez exporter la fiche en PDF.</p>}
+          {error && <p role="alert" className="error-banner">{error}</p>}
+        </article>
+      </div>
     </section>
   )
 }

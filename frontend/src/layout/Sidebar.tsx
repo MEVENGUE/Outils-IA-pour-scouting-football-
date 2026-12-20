@@ -18,8 +18,8 @@ export default function Sidebar({ open, onNavigate }: SidebarProps) {
   return (
     <aside className={open ? 'sidebar sidebar--open' : 'sidebar'} id="navigation">
       <div className="sidebar-brand">
-        <img src="/x-scout.svg" alt="" width="34" height="34" />
-        X-SCOUT <span>AI</span>
+        <span className="brand-mark"><img src="/x-scout-logo.jpg" alt="" /></span>
+        X-SCOUT <span className="brand-ai">AI</span>
         <button className="sidebar-close icon-btn" aria-label="Fermer le menu" onClick={onNavigate}><X size={20} /></button>
       </div>
       <nav className="sidebar-nav" aria-label="Navigation principale">

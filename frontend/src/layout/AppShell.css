@@ -6,7 +6,7 @@
 @media (max-width: 900px) {
   .app-shell { display: block }
   .app-main { padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom)) }
-  .sidebar-overlay { position: fixed; inset: 0; display: block; border: none; background: #010909bd; z-index: 45 }
+  .sidebar-overlay { position: fixed; inset: 0; display: block; border: none; background: #050507bd; z-index: 45 }
   .sidebar-open { overflow: hidden }
 }
 @media (max-width: 600px) {

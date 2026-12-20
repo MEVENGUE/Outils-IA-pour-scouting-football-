@@ -6,8 +6,9 @@
 }
 .insights-strip span {
   display: block;
-  background: #d7ffe9;
-  color: #0a3623;
+  background: var(--text);
+  color: var(--bg);
+  border-left: 4px solid var(--brand);
   font-size: .82rem;
   font-weight: 600;
   padding: .8rem 1rem;

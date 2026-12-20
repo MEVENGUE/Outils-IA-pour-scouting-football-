@@ -38,9 +38,9 @@ export default function IntelligenceGlobe({ markers, focusPlayer, altitude, onSe
       {size.width > 0 && <GlobeGL
         ref={globe} width={size.width} height={size.height}
         globeImageUrl="https://unpkg.com/three-globe/example/img/earth-dark.jpg"
-        backgroundColor="#080e11"
+        backgroundColor="#0c0c0e"
         pointsData={markers}
-        pointColor={d => d === focus ? '#fff29f' : '#70f5b5'}
+        pointColor={d => d === focus ? '#ffffff' : '#fe381e'}
         pointRadius={d => d === focus ? 1.65 : 1}
         pointLabel={d => {
           const p = (d as Marker).player
@@ -50,7 +50,7 @@ export default function IntelligenceGlobe({ markers, focusPlayer, altitude, onSe
         }}
         pointAltitude={.025}
         onPointClick={d => onSelect((d as Marker).player)}
-        atmosphereColor="#70f5b5" atmosphereAltitude={.12}
+        atmosphereColor="#fe381e" atmosphereAltitude={.12}
         onGlobeReady={() => setReady(true)}
       />}
     </div>

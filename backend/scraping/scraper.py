@@ -7,6 +7,8 @@ import sys
 import json
 import difflib
 import unicodedata
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import date, datetime
 from urllib.parse import quote
 
@@ -15,15 +17,44 @@ from urllib.parse import quote
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from database import init_db, save_player_to_db, STAT_FIELDS
 
-# En-tête User-Agent pour imiter un navigateur
 HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    ),
+    "User-Agent": "X-Scout/1.0 (https://github.com/MEVENGUE/Outils-IA-pour-scouting-football-)",
     "Accept-Language": "en-US,en;q=0.9,fr;q=0.8",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 }
+
+# Le budget appartient à un import, même si plusieurs requêtes API se chevauchent.
+@dataclass
+class _ImportState:
+    deadline: float
+    attempted: bool = False
+    responded: bool = False
+
+
+_import_state = ContextVar("scrape_state", default=None)
+
+
+def _http_get(url, *, params=None, referer=None, accept_json=False):
+    """Un seul essai par ressource. Un refus du fournisseur est respecté."""
+    state = _import_state.get()
+    timeout = 4.0
+    if state:
+        state.attempted = True
+        timeout = min(timeout, state.deadline - time.monotonic())
+    if timeout < 0.1:
+        return None
+    headers = dict(HEADERS)
+    if referer:
+        headers["Referer"] = referer
+    if accept_json:
+        headers["Accept"] = "application/json"
+    try:
+        response = requests.get(url, params=params, headers=headers, timeout=timeout)
+    except requests.RequestException:
+        return None
+    if state and response.status_code in (200, 404):
+        state.responded = True
+    return response if response.status_code == 200 else None
+
 
 RESERVE_TEAM_PATTERN = re.compile(
     r"\b(II|III|IV|B|U\d{2}|Youth|Reserve|Academy|Amateurs|Juniors)\b",
@@ -60,21 +91,17 @@ def _absolute_href(href: str, base: str = "https://www.transfermarkt.com") -> st
     return base + href if href.startswith("/") else ""
 
 def _score_tm_candidate(link_text: str, href: str, query_name: str) -> float:
-    if _is_reserve_team(link_text) or _is_reserve_team(href):
-        return -1.0
     score = _name_similarity(link_text, query_name)
     # Un patronyme seul doit correspondre à un mot entier du nom du joueur.
     if _normalize_name_for_match(query_name) in _normalize_name_for_match(link_text).split():
-        score = max(score, 0.80)
-    if score >= 0.95:
-        score += 0.05
-    return score
+        return max(score, 0.80)
+    return score if score >= 0.95 else -1.0
 
 def _pick_best_tm_link(links, query_name: str) -> str | None:
     candidates: list[tuple[float, str]] = []
     for link in links:
         href = link.get("href", "")
-        link_text = link.get_text(strip=True)
+        link_text = link.get_text(" ", strip=True) or link.get("title", "")
         if not href:
             continue
         score = _score_tm_candidate(link_text, href, query_name)
@@ -89,50 +116,18 @@ def _pick_best_tm_link(links, query_name: str) -> str | None:
     return best.pop() if len(best) == 1 else None
 
 def get_player_page_url(player_name, site):
-    """Trouve l'URL de la page du joueur sur Transfermarkt avec recherche améliorée."""
-    if site == "transfermarkt":
-        try:
-            clean_name = player_name.strip()
-            search_url = "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche"
-            resp = requests.get(search_url, params={"query": clean_name}, headers=HEADERS, timeout=10)
-            resp.raise_for_status()
-            soup = BeautifulSoup(resp.text, 'html.parser')
+    if site != "transfermarkt":
+        return None
+    response = _http_get(
+        "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche",
+        params={"query": player_name.strip()},
+    )
+    if response is None:
+        return None
+    soup = BeautifulSoup(response.text, "html.parser")
+    links = soup.select('a[href*="/profil/spieler/"]')
+    return _pick_best_tm_link(links, player_name)
 
-            player_header = soup.find(
-                'div',
-                class_='table-header',
-                string=re.compile(r'\s*Players\s*', re.IGNORECASE),
-            )
-            if not player_header:
-                player_header = soup.find(
-                    'div',
-                    class_='table-header',
-                    string=re.compile(r'Spieler|Joueurs', re.IGNORECASE),
-                )
-
-            if player_header:
-                parent_box = player_header.find_parent('div', class_='box')
-                if parent_box:
-                    section_links = parent_box.select('td.hauptlink a.spielprofil_tooltip')
-                    best_href = _pick_best_tm_link(section_links, clean_name)
-                    if best_href:
-                        return best_href
-
-            all_player_links = soup.select('a.spielprofil_tooltip')
-            best_href = _pick_best_tm_link(all_player_links[:10], clean_name)
-            if best_href:
-                return best_href
-
-            fallback_links = soup.select('a[href*="/spieler/"]')
-            best_href = _pick_best_tm_link(fallback_links[:10], clean_name)
-            if best_href:
-                return best_href
-
-        except requests.exceptions.Timeout:
-            print(f"Timeout lors de la recherche pour {player_name}")
-        except requests.exceptions.RequestException as e:
-            print(f"Erreur de recherche URL pour {player_name} sur {site}: {e}")
-    return None
 
 def _age_from_birthdate_str(birthdate_str: str):
     """
@@ -174,25 +169,13 @@ def _extract_jsonld_player(soup):
                 return it
     return None
 
-def _clean_text(s: str) -> str:
-    if not s:
-        return s
-    s = re.sub(r"[\u200b\u200e\u200f]", "", s)  # zero-width
-    s = " ".join(s.split())
-    return s.strip()
-
-def _parse_number(s: str):
-    if not s:
-        return None
-    m = re.search(r"\b(\d+)\b", s.replace(".", "").replace(",", ""))
-    return int(m.group(1)) if m else None
-
 def scrape_transfermarkt(url: str):
     """Scrape les données depuis une page de profil Transfermarkt - Version robuste avec JSON-LD et fallbacks."""
     data = {}
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=15)
-        resp.raise_for_status()
+        resp = _http_get(url)
+        if resp is None:
+            return {}
         soup = BeautifulSoup(resp.text, "html.parser")
 
         # --- 1) JSON-LD (le plus stable) ---
@@ -215,28 +198,35 @@ def scrape_transfermarkt(url: str):
                 data["height"] = f"{height} m"
 
         # --- 2) Header classique ---
-        name_elem = soup.select_one("h1.data-header__headline")
+        name_elem = soup.select_one("h1.data-header__headline-wrapper, h1.data-header__headline")
         if name_elem and not data.get("name"):
             data["name"] = re.sub(r"^#\d+\s*", "", name_elem.get_text(" ", strip=True))
 
         mv_elem = soup.select_one(".data-header__market-value-wrapper")
         if mv_elem:
-            mv_text = _clean_text(mv_elem.get_text(" ", strip=True))
+            for update in mv_elem.select(".data-header__last-update"):
+                update.decompose()
+            mv_text = mv_elem.get_text("", strip=True)
             m = re.search(r"(€\s?[\d.,]+\s?[mk]?)", mv_text, re.IGNORECASE)
             data["market_value"] = _clean_text(m.group(1)) if m else mv_text
 
-        club_link = soup.select_one(".data-header__club-info a")
+        club_link = soup.select_one(".data-header__club a, .data-header__club-info a[href*='/verein/']")
         if club_link:
-            data["current_club"] = _clean_text(club_link.get_text(strip=True))
+            data["current_club"] = _clean_text(club_link.get_text(strip=True) or club_link.get("title"))
 
-        # --- 3) Info table (labels plus tolérants) ---
-        for row in soup.select(".info-table__row"):
-            lab = row.select_one(".info-table__label")
-            val = row.select_one(".info-table__content")
-            if not lab or not val:
+        image = soup.select_one(".data-header__profile-image[src]")
+        if image and image["src"].startswith(("https://img.a.transfermarkt.technology/", "https://img.a.transfermarkt.com/")):
+            data["image_url"] = image["src"]
+
+        # Deux présentations, par ligne ou par paires de cellules adjacentes.
+        for lab in soup.select(".info-table__label, .info-table__content--regular"):
+            val = lab.find_next_sibling(class_=["info-table__content", "info-table__content--bold"])
+            if not val:
                 continue
-            label = _clean_text(lab.get_text(" ", strip=True)).lower()
+            label = lab.get_text(" ", strip=True).lower()
             content = _clean_text(val.get_text(" ", strip=True))
+            if not content or content == "-":
+                continue
 
             # AGE (si JSON-LD absent)
             if ("date of birth" in label) or ("geburtsdatum" in label) or ("date de naissance" in label):
@@ -248,7 +238,8 @@ def scrape_transfermarkt(url: str):
 
             # NATIONALITY
             if any(x in label for x in ["nationality", "nationalität", "nationalité", "citizenship", "staatsangehörigkeit"]):
-                nat = content
+                flag = val.select_one("img[title]")
+                nat = flag["title"] if flag else content
                 nat = re.sub(r"[\U0001F1E6-\U0001F1FF]", "", nat)  # flags
                 nat = re.sub(r"[\U0001F300-\U0001F9FF]", "", nat)  # emojis
                 nat = nat.split("\n")[0].split(",")[0].split("|")[0]
@@ -270,142 +261,19 @@ def scrape_transfermarkt(url: str):
                 if content:
                     data["height"] = content.replace(",", ".")
 
-        # --- 4) Stats "header" (souvent présent) ---
-        # Sur beaucoup de profils, TM affiche dans le header des stats du type Matches/Goals/Assists
-        # Ça évite tes regex/tableaux instables.
-        stats_container = soup.select_one(".data-header__stats-container")
-        if stats_container:
-            text = stats_container.get_text(" ", strip=True).lower()
-
-            # matches / goals / assists
-            # on cherche des nombres proches des mots clés
-            m_app = re.search(r"(matches|spiele|matchs|appearances)\s*(\d+)", text)
-            m_go  = re.search(r"(goals|tore|buts)\s*(\d+)", text)
-            m_as  = re.search(r"(assists|vorlagen|passes)\s*(\d+)", text)
-
-            if m_app and not data.get("appearances"):
-                data["appearances"] = int(m_app.group(2))
-            if m_go and not data.get("goals"):
-                data["goals"] = int(m_go.group(2))
-            if m_as and not data.get("assists"):
-                data["assists"] = int(m_as.group(2))
-
-        _parse_tm_performance_stats(soup, data)
-
-        if _has_stats(data):
-            data["stats_source"] = "transfermarkt"
-
-        print(
-            f"-> Profil TM: {data.get('name')} | age={data.get('age')} | "
-            f"club={data.get('current_club')} | pos={data.get('position')} | "
-            f"apps={data.get('appearances')} g={data.get('goals')} a={data.get('assists')}"
-        )
-
-    except Exception as e:
-        print(f"Erreur scraping Transfermarkt ({url}): {e}")
+        # Les autres tableaux du profil peuvent décrire la sélection nationale
+        # ou les transferts. Seul le bloc saisonnier dédié sert aux statistiques.
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
     return data
 
-def _parse_tm_performance_stats(soup: BeautifulSoup, data: dict) -> None:
-    """Extrait les stats depuis les tableaux de performance Transfermarkt."""
-    stats_tables = soup.select(
-        'table.items, table.data-table, .responsive-table, table[class*="items"]'
-    )
-
-    for table in stats_tables:
-        headers: list[str] = []
-        thead = table.select_one('thead')
-        header_rows = thead.select('tr') if thead else table.select('tr.header, tr:first-child')
-
-        for header_row in header_rows[:2]:
-            header_cells = header_row.select('th, td')
-            if not header_cells:
-                continue
-            headers = [cell.get_text(strip=True).lower() for cell in header_cells]
-            if any(
-                term in ' '.join(headers)
-                for term in ['spiele', 'matches', 'appearances', 'matchs', 'goals', 'tore', 'assists', 'vorlagen']
-            ):
-                break
-
-        tbody = table.select_one('tbody')
-        data_rows = tbody.select('tr') if tbody else table.select('tr:not(.header)')
-
-        for row in data_rows[:5]:
-            cells = row.select('td')
-            if len(cells) < 3:
-                continue
-
-            for index, cell in enumerate(cells):
-                cell_text = cell.get_text(strip=True)
-                clean_text = re.sub(r'[^\d.]', '', cell_text) if cell_text else ''
-                if not clean_text or not clean_text.replace('.', '').isdigit():
-                    continue
-
-                try:
-                    num = int(float(clean_text))
-                except ValueError:
-                    continue
-
-                header = headers[index] if index < len(headers) else ''
-                if any(term in header for term in ['spiele', 'matches', 'appearances', 'matchs', 'games']):
-                    if data.get('appearances') is None:
-                        data['appearances'] = num
-                elif any(term in header for term in ['tore', 'goals', 'buts']):
-                    if data.get('goals') is None:
-                        data['goals'] = num
-                elif any(term in header for term in ['vorlagen', 'assists', 'passes']):
-                    if data.get('assists') is None:
-                        data['assists'] = num
 
 def _extract_tm_player_id(tm_url: str | None) -> str | None:
     if not tm_url:
         return None
     match = re.search(r'/spieler/(\d+)', tm_url)
     return match.group(1) if match else None
-
-def _http_get(url: str, *, referer: str | None = None, accept_json: bool = False):
-    """HTTP GET with optional anti-bot fallbacks for protected sports sites."""
-    headers = dict(HEADERS)
-    if referer:
-        headers["Referer"] = referer
-    if accept_json:
-        headers["Accept"] = "application/json, text/plain, */*"
-
-    if "fbref.com" in url:
-        try:
-            from curl_cffi import requests as curl_requests
-
-            for impersonate in ("chrome120", "chrome110", "safari17_0", "edge101"):
-                response = curl_requests.get(
-                    url,
-                    headers=headers,
-                    impersonate=impersonate,
-                    timeout=15,
-                )
-                if response.status_code == 200:
-                    return response
-        except ImportError:
-            pass
-        except Exception as exc:
-            print(f"-> curl_cffi FBref fetch failed: {exc}")
-
-        try:
-            import cloudscraper
-
-            scraper = cloudscraper.create_scraper(
-                browser={"browser": "chrome", "platform": "windows", "mobile": False},
-            )
-            response = scraper.get(url, headers=headers, timeout=15)
-            if response.status_code == 200:
-                return response
-        except ImportError:
-            pass
-        except Exception as exc:
-            print(f"-> cloudscraper FBref fetch failed: {exc}")
-
-    response = requests.get(url, headers=headers, timeout=15)
-    return response if response.status_code == 200 else None
 
 def fetch_tm_ceapi_stats(player_id: str) -> dict | None:
     """Récupère les stats saison via l'API JSON Transfermarkt (ceapi)."""
@@ -421,6 +289,8 @@ def fetch_tm_ceapi_stats(player_id: str) -> dict | None:
 
         # Une statistique absente dans une compétition rend le total inconnu.
         season_label = competitions[0].get("nameSeason")
+        if not season_label:
+            return None
         rows = [c for c in competitions if c.get("nameSeason") == season_label]
 
         def total(*fields):
@@ -483,190 +353,13 @@ def fetch_player_statistics(
 
     return None
 
-def _fbref_uncomment_tables(html: str) -> str:
-    """FBref met parfois des tables dans des commentaires HTML <!-- ... -->"""
-    return re.sub(r"<!--|-->", "", html)
-
-def _normalize_name_basic(s: str) -> str:
-    """Normalise un nom pour la comparaison (enlève accents, caractères spéciaux)"""
-    import unicodedata
-    s = unicodedata.normalize("NFD", s.lower())
-    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
-    s = re.sub(r"[^\w\s]", " ", s)
-    s = re.sub(r"\s+", " ", s).strip()
-    return s
-
 def fbref_search_player_urls(player_name: str, limit: int = 8) -> list:
-    """
-    Retourne une liste de candidats FBref (nom + url) via la recherche globale FBref.
-    """
-    try:
-        q = requests.utils.quote(player_name)
-        url = f"https://fbref.com/en/search/search.fcgi?search={q}"
-        resp = requests.get(url, headers=HEADERS, timeout=12)
-        if resp.status_code != 200:
-            return []
+    return fbref_search_candidates(player_name, limit)
 
-        html = _fbref_uncomment_tables(resp.text)
-        soup = BeautifulSoup(html, "html.parser")
 
-        results = []
-        # Sur FBref, les résultats pertinents sont souvent dans item "Players"
-        for a in soup.select('div.search-item-name a[href^="/en/players/"]'):
-            name = a.get_text(strip=True)
-            href = a.get("href")
-            if not href:
-                continue
-            results.append({
-                "name": name,
-                "url": "https://fbref.com" + href
-            })
-            if len(results) >= limit:
-                break
+def scrape_fbref_stats(player_name: str, season=None, tm_club=None) -> dict:
+    return fbref_stats_for_player(player_name, season or current_fb_season(), tm_club) or {}
 
-        # fallback si structure HTML différente
-        if not results:
-            for a in soup.select('a[href^="/en/players/"]'):
-                name = a.get_text(strip=True)
-                href = a.get("href")
-                if name and href:
-                    results.append({"name": name, "url": "https://fbref.com" + href})
-                if len(results) >= limit:
-                    break
-
-        return results
-    except Exception as e:
-        print(f"-> Erreur recherche FBref pour {player_name}: {e}")
-        return []
-
-def scrape_fbref_stats(player_name: str, season: str = "2024-2025", tm_club: str = None) -> dict:
-    """
-    Version robuste qui recherche le joueur via la recherche globale FBref.
-    1) Recherche le joueur sur FBref
-    2) Ouvre la page joueur
-    3) Prend les stats "Standard" de la saison demandée, sinon la ligne la plus récente (max minutes)
-
-    Args:
-        player_name: Nom du joueur à rechercher
-        season: Saison à rechercher (format "2024-2025")
-        tm_club: Club du joueur depuis Transfermarkt (pour mieux matcher en cas d'ambiguïté)
-
-    Returns:
-        dict: Dictionnaire avec les stats (goals, assists, appearances, minutes_played, position_fbref)
-    """
-    target = _normalize_name_basic(player_name)
-    candidates = fbref_search_player_urls(player_name)
-
-    if not candidates:
-        print(f"-> FBref: aucun résultat de recherche pour {player_name}")
-        return {}
-
-    # Scoring simple (nom proche + bonus si club TM trouvé dans la page)
-    def score_candidate(c):
-        cand_norm = _normalize_name_basic(c["name"])
-        base = 1.0 if cand_norm == target else 0.0
-        # similarité grossière
-        import difflib
-        base = max(base, difflib.SequenceMatcher(None, target, cand_norm).ratio())
-        return base
-
-    candidates = sorted(candidates, key=score_candidate, reverse=True)[:5]
-
-    best = {}
-    best_minutes = -1
-
-    for c in candidates:
-        try:
-            r = requests.get(c["url"], headers=HEADERS, timeout=12)
-            if r.status_code != 200:
-                continue
-            html = _fbref_uncomment_tables(r.text)
-            soup = BeautifulSoup(html, "html.parser")
-
-            # Bonus: si tm_club fourni, on essaie de vérifier que le club apparaît quelque part
-            club_bonus = 0.0
-            if tm_club:
-                page_text = soup.get_text(" ", strip=True).lower()
-                if tm_club.lower() in page_text:
-                    club_bonus = 0.15
-
-            # Table standard par saison/compétition (id fréquent sur pages joueurs)
-            table = soup.select_one("table#stats_standard_dom_lg") or soup.select_one("table#stats_standard")
-            if not table:
-                continue
-
-            rows = table.select("tbody tr")
-            # On cherche la meilleure ligne:
-            # - si saison == season, on la privilégie
-            # - sinon on prend max minutes
-            for row in rows:
-                # ignore separators
-                if "class" in row.attrs and "thead" in str(row.get("class", [])):
-                    continue
-
-                season_cell = row.select_one('th[data-stat="season"]')
-                season_txt = season_cell.get_text(strip=True) if season_cell else ""
-
-                mins_cell = row.select_one('td[data-stat="minutes"]')
-                goals_cell = row.select_one('td[data-stat="goals"]')
-                ast_cell = row.select_one('td[data-stat="assists"]')
-                games_cell = row.select_one('td[data-stat="games"]')
-
-                # position (souvent "position" ou "pos")
-                pos_cell = row.select_one('td[data-stat="position"], td[data-stat="pos"]')
-
-                def to_int(x):
-                    if not x:
-                        return 0
-                    t = x.get_text(strip=True).replace(",", "")
-                    return int(t) if t.isdigit() else 0
-
-                minutes = to_int(mins_cell)
-                goals = to_int(goals_cell)
-                assists = to_int(ast_cell)
-                games = to_int(games_cell)
-
-                # Sélection
-                is_target_season = (season_txt == season)
-                candidate_minutes_key = minutes + int(1000 * club_bonus)  # bonus si club match
-
-                if is_target_season and candidate_minutes_key > best_minutes:
-                    best_minutes = candidate_minutes_key
-                    best = {
-                        "goals": goals,
-                        "assists": assists,
-                        "appearances": games,
-                        "minutes_played": minutes,
-                    }
-                    if pos_cell:
-                        pos = pos_cell.get_text(strip=True)
-                        if pos and pos.lower() != 'nan':
-                            best["position_fbref"] = pos.strip()
-
-                # fallback: si on ne trouve pas la saison, max minutes
-                if not is_target_season and candidate_minutes_key > best_minutes and not best:
-                    best_minutes = candidate_minutes_key
-                    best = {
-                        "goals": goals,
-                        "assists": assists,
-                        "appearances": games,
-                        "minutes_played": minutes,
-                    }
-                    if pos_cell:
-                        pos = pos_cell.get_text(strip=True)
-                        if pos and pos.lower() != 'nan':
-                            best["position_fbref"] = pos.strip()
-
-            if best:
-                print(f"-> FBref OK ({c['name']}): {best.get('goals',0)}G {best.get('assists',0)}A {best.get('appearances',0)}MJ")
-                return best
-
-        except Exception as e:
-            print(f"-> Erreur lors du scraping FBref pour {c.get('name', 'unknown')}: {e}")
-            continue
-
-    print(f"-> Aucune stat FBref trouvée pour {player_name}")
-    return {}
 
 # ========== FBREF SCRAPING (Stats saison courante) ==========
 FBREF_BASE = "https://fbref.com"
@@ -746,10 +439,9 @@ def fbref_scrape_standard(player_url: str, season: str | None = None, club_hint:
         mins_i = to_int(mins)
         squad_txt = squad.get_text(" ", strip=True) if squad else ""
 
-        # score: priorité saison demandée, sinon minutes
+        if not season_txt or (season and season_txt != season):
+            continue
         score = mins_i or 0
-        if season and season_txt == season:
-            score += 1_000_000  # force la saison courante
         if club_hint and club_hint.lower() in squad_txt.lower():
             score += 50_000     # bonus si club match
 
@@ -771,20 +463,15 @@ def fbref_stats_for_player(player_name: str, season: str | None = None, club_hin
     if not candidates:
         return None
 
-    target = _normalize_name_basic(player_name)
-    candidates = sorted(
-        candidates,
-        key=lambda candidate: _name_similarity(candidate["name"], target),
-        reverse=True,
-    )
+    urls = {
+        candidate["url"] for candidate in candidates
+        if _normalize_name_for_match(candidate["name"]) == _normalize_name_for_match(player_name)
+    }
+    if len(urls) != 1:
+        return None
+    stats = fbref_scrape_standard(urls.pop(), season=season, club_hint=club_hint)
+    return stats if stats and _has_stats(stats) else None
 
-    for candidate in candidates[:4]:
-        if _normalize_name_for_match(candidate["name"]) != _normalize_name_for_match(player_name):
-            continue
-        stats = fbref_scrape_standard(candidate["url"], season=season, club_hint=club_hint)
-        if stats and _has_stats(stats):
-            return stats
-    return None
 
 # ========== WIKIDATA SCRAPING (Source stable pour données de base) ==========
 
@@ -826,6 +513,12 @@ def _pos_normalize(label: str) -> str:
     # fallback
     return label
 
+def _is_footballer(description: str) -> bool:
+    if re.search(r"\b(rugby|australian rules|gaelic|american football|canadian football)\b", description):
+        return False
+    return any(term in description for term in ("footballer", "soccer player", "association football player"))
+
+
 def wikidata_search_qid(player_name: str, lang: str = "en") -> str | None:
     params = {
         "action": "wbsearchentities",
@@ -835,32 +528,31 @@ def wikidata_search_qid(player_name: str, lang: str = "en") -> str | None:
         "limit": 8,
         "type": "item"
     }
-    r = requests.get(WIKIDATA_API, params=params, headers=HEADERS, timeout=10)
-    if r.status_code != 200:
+    r = _http_get(WIKIDATA_API, params=params, accept_json=True)
+    if r is None:
         return None
     data = r.json()
     results = data.get("search", [])
     if not results:
         return None
 
-    best_qid = None
-    best_score = 0.0
+    matches = set()
     for result in results:
-        label = result.get("label", "")
         description = (result.get("description") or "").lower()
-        score = _name_similarity(label, player_name)
-        if not any(term in description for term in ("footballer", "soccer player", "association football player")):
+        labels = (result.get("label"), (result.get("match") or {}).get("text"))
+        if not _is_footballer(description):
             continue
-        if score > best_score:
-            best_score = score
-            best_qid = result.get("id")
+        if any(_name_similarity(label, player_name) == 1 for label in labels):
+            matches.add(result["id"])
+    if len(matches) > 1:
+        raise ValueError("Plusieurs joueurs portent ce nom.")
+    return matches.pop() if matches else None
 
-    return best_qid if best_score >= 0.85 else None
 
 def wikidata_get_entity(qid: str) -> dict | None:
     url = WIKIDATA_ENTITY.format(qid=qid)
-    r = requests.get(url, headers=HEADERS, timeout=12)
-    if r.status_code != 200:
+    r = _http_get(url, accept_json=True)
+    if r is None:
         return None
     return r.json()
 
@@ -870,12 +562,6 @@ def _wd_get_label(entity: dict, qid: str, lang="en") -> str | None:
         return labels.get(lang, {}).get("value") or labels.get("fr", {}).get("value")
     except Exception:
         return None
-
-def _wd_resolve_label(qid: str, lang="en") -> str | None:
-    ent = wikidata_get_entity(qid)
-    if not ent:
-        return None
-    return _wd_get_label(ent, qid, lang=lang)
 
 def _wd_claims(entity: dict, qid: str, pid: str) -> list:
     try:
@@ -914,75 +600,145 @@ def _wd_quantity(entity: dict, qid: str, pid: str) -> tuple[float | None, str | 
     except Exception:
         return None, unit
 
-def _wd_best_current_club_qid(entity: dict, qid: str) -> str | None:
-    """
-    P54 = club actuel/ancien club.
-    On choisit en priorité :
-      1) un statement sans date de fin (qualifier P582 absent)
-      2) parmi ceux-ci, celui avec la date de début (P580) la plus récente
-      3) fallback: premier
-    """
-    claims = _wd_claims(entity, qid, "P54")
-    if not claims:
+def _wd_active_teams(entity, qid):
+    """Sélectionner les équipes avant de demander les libellés, par ordre de début."""
+    teams = []
+    for claim in _wd_claims(entity, qid, "P54"):
+        if claim.get("rank") == "deprecated":
+            continue
+        qualifiers = claim.get("qualifiers", {})
+        start = (qualifiers.get("P580") or [{}])[0].get("datavalue", {}).get("value", {}).get("time", "")
+        end = (qualifiers.get("P582") or [{}])[0].get("datavalue", {}).get("value", {}).get("time")
+        if "P582" in qualifiers and (not end or end[1:11] <= date.today().isoformat()):
+            continue
+        if start and start[1:11] > date.today().isoformat():
+            continue
+        team = claim.get("mainsnak", {}).get("datavalue", {}).get("value", {}).get("id")
+        if team:
+            teams.append((start, team))
+    return [team for _, team in sorted(teams, reverse=True)]
+
+
+def _wd_labels(qids):
+    ids = list(dict.fromkeys(qid for qid in qids if qid))
+    if not ids:
+        return {}
+    response = _http_get(WIKIDATA_API, params={
+        "action": "wbgetentities", "ids": "|".join(ids[:50]), "format": "json",
+        "props": "labels", "languages": "en|fr",
+    }, accept_json=True)
+    if response is None:
+        return {}
+    try:
+        labels = response.json()
+    except ValueError:
+        return {}
+    return {qid: _wd_get_label(labels, qid) for qid in ids}
+
+
+def _wikipedia_league_stats(soup, season):
+    """Ne lire que les colonnes identifiées du championnat de la saison visée."""
+    expected = {season, season[:5] + season[-2:]}
+    matches = []
+    for table in soup.select("table.wikitable"):
+        rows = table.select("tr")
+        if len(rows) < 3:
+            continue
+        headings = [[th.get_text(" ", strip=True).lower() for th in row.select("th")] for row in rows[:2]]
+        if headings[0][:3] != ["club", "season", "league"] or headings[1][:3] != ["division", "apps", "goals"]:
+            continue
+        for row in rows[2:]:
+            for note in row.select("sup"):
+                note.decompose()
+            cells = row.find_all(["td", "th"], recursive=False)
+            # La cellule club est souvent commune à plusieurs lignes (rowspan).
+            for index, cell in enumerate(cells[:2]):
+                label = cell.get_text(strip=True).replace("–", "-")
+                if label not in expected:
+                    continue
+                league = cells[index + 1:index + 4]
+                if len(league) != 3 or any(c.get("colspan", "1") != "1" for c in league):
+                    continue
+                division, apps, goals = (c.get_text(strip=True) for c in league)
+                if not division or division.isdigit() or not apps.isdecimal() or not goals.isdecimal():
+                    continue
+                matches.append({
+                    "appearances": int(apps), "goals": int(goals),
+                    "stats_source": "Wikipedia · " + division, "stats_season": season,
+                })
+    # Plusieurs clubs sur une saison : ne pas attribuer une somme partielle.
+    return matches[0] if len(matches) == 1 else {}
+
+
+def _wikipedia_profile(player_name, qid=None):
+    """Secours quand l'API Wikidata ne fournit pas de fiche exploitable."""
+    title = player_name.title() if player_name.islower() or player_name.isupper() else player_name
+    url = "https://en.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="")
+    response = _http_get(url)
+    if response is None:
         return None
-
-    def get_qid(c):
-        dv = c.get("mainsnak", {}).get("datavalue", {}).get("value")
-        return dv.get("id") if isinstance(dv, dict) else None
-
-    def get_qual_date(c, pid):
-        q = c.get("qualifiers", {}).get(pid, [])
-        if not q:
+    soup = BeautifulSoup(response.text, "html.parser")
+    if qid:
+        wikidata_link = soup.select_one("#t-wikibase a[href]")
+        linked_qid = re.search(r"/(Q\d+)\b", wikidata_link["href"]) if wikidata_link else None
+        linked_qid = linked_qid or re.search(r'"wgWikibaseItemId"\s*:\s*"(Q\d+)"', response.text)
+        page_qid = linked_qid[1] if linked_qid else None
+        if not page_qid:
+            summary_url = url.replace("/wiki/", "/api/rest_v1/page/summary/")
+            summary = _http_get(summary_url, accept_json=True)
+            if summary is None:
+                return None
+            try:
+                page_qid = summary.json().get("wikibase_item")
+            except (ValueError, AttributeError):
+                return None
+        if page_qid != qid:
             return None
-        dv = q[0].get("datavalue", {}).get("value", {})
-        t = dv.get("time")
-        return _parse_wikidata_time(t) if t else None
+    box = soup.select_one("table.infobox.vcard")
+    heading = soup.select_one("h1") or soup.select_one("title")
+    if not box or not heading:
+        return None
+    name = heading.get_text(" ", strip=True).removesuffix(" - Wikipedia")
+    name = re.sub(r" \(footballer.*\)$", "", name)
+    if _name_similarity(name, player_name) != 1:
+        return None
+    for note in box.select("sup, style"):
+        note.decompose()
+    fields = {}
+    for row in box.select("tr"):
+        label, value = row.find("th"), row.find("td")
+        if label and value:
+            fields[label.get_text(" ", strip=True).lower()] = value.get_text(" ", strip=True)
+    position = fields.get("position") or fields.get("position(s)") or ""
+    if not re.search(r"\b(goalkeeper|defender|back|midfielder|forward|winger|striker)\b", position, re.I):
+        return None
+    if "senior career" not in box.get_text(" ", strip=True).lower():
+        return None
+    out = {"name": name, "position": position, "source_wikipedia": url}
+    out.update(_wikipedia_league_stats(soup, current_fb_season()))
+    if fields.get("current team"):
+        out["current_club"] = fields["current team"]
+    dob = box.select_one(".bday")
+    if dob:
+        out["age"] = _age_from_birthdate_str(dob.get_text(strip=True))
+    height = re.search(r"\b(\d[.]\d{1,2})\s*m\b", fields.get("height", ""))
+    if height:
+        out["height"] = height[1] + " m"
+    photo = box.select_one(".infobox-image img[src]")
+    if photo and re.match(r"^(https:)?//upload\.wikimedia\.org/", photo["src"]):
+        out["image_url"] = photo["src"] if photo["src"].startswith("https:") else "https:" + photo["src"]
+    return out
 
-    best = None
-    best_start = date(1900, 1, 1)
-
-    for c in claims:
-        club_qid = get_qid(c)
-        if not club_qid:
-            continue
-
-        club_label = _wd_resolve_label(club_qid, "en") or ""
-        if _is_reserve_team(club_label):
-            continue
-
-        end = get_qual_date(c, "P582")   # end time
-        start = get_qual_date(c, "P580") # start time
-
-        if end is None:
-            # club en cours
-            if start and start > best_start:
-                best_start = start
-                best = club_qid
-            elif best is None:
-                best = club_qid
-
-    if best:
-        return best
-
-    for c in claims:
-        club_qid = get_qid(c)
-        if not club_qid:
-            continue
-        club_label = _wd_resolve_label(club_qid, "en") or ""
-        if not _is_reserve_team(club_label):
-            return club_qid
-
-    # fallback
-    return get_qid(claims[0])
 
 def wikidata_profile(player_name: str) -> dict | None:
-    qid = wikidata_search_qid(player_name, lang="en")
-    if not qid:
-        return None
-
-    entity = wikidata_get_entity(qid)
-    if not entity:
-        return None
+    qid = None
+    try:
+        qid = wikidata_search_qid(player_name, lang="en")
+        entity = wikidata_get_entity(qid) if qid else None
+    except (requests.RequestException, json.JSONDecodeError):
+        entity = None
+    if not entity or not entity.get("entities", {}).get(qid):
+        return _wikipedia_profile(player_name, qid)
 
     out = {"wikidata_qid": qid, "name": _wd_get_label(entity, qid, "en") or player_name}
 
@@ -991,17 +747,19 @@ def wikidata_profile(player_name: str) -> dict | None:
     if dob:
         out["age"] = _age_from_dob(dob)
 
-    # nationality (P27)
     nat_qid = _wd_first_qid(entity, qid, "P27")
-    if nat_qid:
-        out["nationality"] = _wd_resolve_label(nat_qid, "en")
-
-    # position (P413)
     pos_qid = _wd_first_qid(entity, qid, "P413")
-    if pos_qid:
-        pos_label = _wd_resolve_label(pos_qid, "en")
-        if pos_label:
-            out["position"] = _pos_normalize(pos_label)
+    teams = _wd_active_teams(entity, qid)
+    labels = _wd_labels([nat_qid, pos_qid, *teams])
+    if labels.get(nat_qid):
+        out["nationality"] = labels[nat_qid]
+    if labels.get(pos_qid):
+        out["position"] = _pos_normalize(labels[pos_qid])
+    for team in teams:
+        label = labels.get(team)
+        if label and not _is_reserve_team(label) and not re.search(r"\bnational\b", label, re.I):
+            out["current_club"] = label
+            break
 
     # height (P2048) - ✅ Fix: gestion cm -> m
     amount, unit = _wd_quantity(entity, qid, "P2048")
@@ -1009,14 +767,8 @@ def wikidata_profile(player_name: str) -> dict | None:
         # unit url finira souvent par Q11573 (metre) ou Q174728 (centimetre)
         if unit and unit.endswith("Q174728"):  # centimetre
             out["height"] = f"{amount/100:.2f} m"
-        else:
-            # la plupart du temps c'est déjà en mètres
+        elif unit and unit.endswith("Q11573"):
             out["height"] = f"{amount:.2f} m"
-
-    # current club (P54) - ✅ Fix: prend le bon club (sans date de fin ou le plus récent)
-    club_qid = _wd_best_current_club_qid(entity, qid)
-    if club_qid:
-        out["current_club"] = _wd_resolve_label(club_qid, "en")
 
     # image (P18)
     p18 = _wd_claims(entity, qid, "P18")
@@ -1068,15 +820,14 @@ def scrape_wikipedia_image(player_name):
 
     title = quote(player_name.strip().replace(" ", "_"), safe="")
     try:
-        response = requests.get(
-            f"https://en.wikipedia.org/api/rest_v1/page/summary/{title}", headers=HEADERS, timeout=5
-        )
-        response.raise_for_status()
+        response = _http_get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{title}", accept_json=True)
+        if response is None:
+            return None
         page = response.json()
         description = (page.get("description") or "").lower()
-        if any(term in description for term in ("footballer", "soccer player", "association football player")):
+        if _is_footballer(description):
             return (page.get("thumbnail") or {}).get("source")
-    except (requests.RequestException, ValueError):
+    except (requests.RequestException, ValueError, AttributeError):
         pass
     return None
 
@@ -1084,18 +835,32 @@ def scrape_wikipedia_image(player_name):
 def scrape_and_save_player_data(player_name: str):
     """N’enregistre un profil que si une source a permis de l’identifier."""
     name = " ".join(player_name.split())
+    if not name:
+        return None
+    state = _ImportState(time.monotonic() + 16)
+    token = _import_state.set(state)
+    try:
+        player = _collect_player(name)
+        if not player and state.attempted and not state.responded:
+            raise requests.ConnectionError("Sources externes indisponibles.")
+        return save_player_to_db(player) if player else None
+    finally:
+        _import_state.reset(token)
+
+
+def _collect_player(name):
     data = {}
     tm_url = get_player_page_url(name, "transfermarkt")
     if tm_url:
         profile = scrape_transfermarkt(tm_url)
-        if profile and profile.get("name"):
+        if profile and profile.get("name") and _score_tm_candidate(profile["name"], tm_url, name) >= 0.80:
             data.update(profile, source_transfermarkt=tm_url)
 
     try:
         wd = wikidata_profile(data.get("name", name))
-        if wd:
+        if wd and not (wd.get("age") and data.get("age") and wd["age"] != data["age"]):
             data = merge_supplement(data, wd, set(data))
-    except (requests.RequestException, ValueError, KeyError, TypeError):
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
         pass
     if not data.get("name") or not any(data.get(k) for k in (
         "current_club", "age", "market_value", "position", "nationality", "height"
@@ -1112,13 +877,17 @@ def scrape_and_save_player_data(player_name: str):
             for field in STAT_FIELDS:
                 data.pop(field, None)
             data.update(stats)
-    except (requests.RequestException, ValueError, KeyError, TypeError):
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
         pass
 
+    if not _has_stats(data) and not data.get("source_wikipedia"):
+        wiki = _wikipedia_profile(data["name"], data.get("wikidata_qid"))
+        if wiki and not (wiki.get("age") and data.get("age") and wiki["age"] != data["age"]):
+            merge_supplement(data, wiki, set(data))
     data["stats_available"] = _has_stats(data)
     if not data.get("image_url"):
         data["image_url"] = scrape_wikipedia_image(data["name"])
-    return save_player_to_db(data)
+    return data
 
 
 if __name__ == "__main__":

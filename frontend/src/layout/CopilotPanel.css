@@ -7,7 +7,7 @@
 .copilot header button { margin-left: auto }
 .copilot-log { overflow-y: auto }
 .copilot-log > div { margin-bottom: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; padding: .8rem; background: #ffffff07; border-radius: 12px }
-.copilot .user { color: var(--primary); background: #70f5b50e }
+.copilot .user { color: var(--primary-soft); background: var(--brand-tint) }
 .copilot-log small { display: block; color: var(--muted); margin-top: .75rem }
 .copilot-context p { color: var(--muted); font-size: .84rem }
 .copilot-context .btn { font-size: .78rem; min-height: 36px; margin: 0 .45rem .45rem 0 }

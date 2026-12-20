@@ -3,10 +3,11 @@ export async function makeReportPdf(name: string, report: string) {
   const pdf = new jsPDF()
   let y = 0
   function heading() {
-    pdf.setFillColor(12, 35, 32).rect(0, 0, 210, 35, 'F')
-    pdf.setTextColor(112, 245, 181).setFontSize(10).text('X-SCOUT   /   RAPPORT DE RECRUTEMENT', 16, 13)
+    pdf.setFillColor(18, 18, 21).rect(0, 0, 210, 35, 'F')
+    pdf.setFillColor(254, 56, 30).rect(0, 35, 210, 1, 'F')
+    pdf.setTextColor(255, 124, 104).setFontSize(10).text('X-SCOUT   /   RAPPORT DE RECRUTEMENT', 16, 13)
     pdf.setTextColor(255).setFontSize(17).text(name, 16, 26, {maxWidth: 175})
-    pdf.setTextColor(25, 45, 41).setFontSize(11)
+    pdf.setTextColor(25, 25, 29).setFontSize(11)
     y = 48
   }
   heading()

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { askCopilot } from '../api/ai'
 import { useSystemHealth } from '../hooks/useSystemHealth'
 import { normalize } from '../utils/profile'
-import { fetchPlayers, scrapePlayer } from '../api/players'
+import { scrapePlayer } from '../api/players'
 import { AppContext } from './AppContext'
 import { getStoredDocuments, getWatchlistIds, saveStoredDocuments, saveWatchlistIds } from '../utils/storage'
 import type {
@@ -96,14 +96,11 @@ function AppStateProvider({ children }: { children: ReactNode }) {
     pending.current = controller
     setLoading(true)
     try {
-      const { players } = await queryClient.fetchQuery({
-        queryKey: ['players'], queryFn: () => fetchPlayers(),
-      })
-      if (controller.signal.aborted) return
-      const local = players.find(p => normalize(p.name) === normalize(name))
-      if (local) return openPlayer(local)
       const result = await scrapePlayer(name.trim(), controller.signal)
       if (controller.signal.aborted) return
+      queryClient.setQueryData<{ players: Player[] }>(['players'], current => current && ({
+        players: [result.player, ...current.players.filter(p => p.id !== result.player.id)],
+      }))
       void queryClient.invalidateQueries({ queryKey: ['players'] })
       openPlayer(result.player)
     } catch (err) {

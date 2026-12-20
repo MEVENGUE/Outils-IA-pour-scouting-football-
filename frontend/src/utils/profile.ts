@@ -26,6 +26,7 @@ const countries: Record<string, string> = {
 }
 
 export function countryName(country?: string | null) {
+  if (country === 'Unknown') return '—'
   return country?.trim() ? (countries[country.trim()] ?? country.trim()) : '—'
 }
 
@@ -34,12 +35,14 @@ const positions: Record<string, string> = {
   'Attacking Midfield': 'Milieu offensif', 'Central Midfield': 'Milieu central',
   'Defensive Midfield': 'Milieu défensif', 'Centre-Back': 'Défenseur central',
   'Right-Back': 'Latéral droit', 'Left-Back': 'Latéral gauche', Goalkeeper: 'Gardien',
+  Forward: 'Attaquant', 'Right winger': 'Ailier droit', 'Left winger': 'Ailier gauche',
   Attacker: 'Attaquant', Defender: 'Défenseur', Midfielder: 'Milieu',
 }
 
 export function positionName(player: Player) {
   const pos = player.position || player.position_tm || player.position_fbref
-  return pos ? (positions[pos] ?? pos) : '—'
+  const label = pos?.split(' - ').pop()
+  return label ? (positions[label] ?? label) : '—'
 }
 
 export function formatDate(date?: string | null) {

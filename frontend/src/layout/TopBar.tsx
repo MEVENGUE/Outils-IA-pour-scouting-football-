@@ -26,7 +26,7 @@ export default function TopBar({ onMenuClick, onCopilotClick }: TopBarProps) {
   return (
     <header className="topbar">
       <button className="icon-btn menu-toggle" aria-label="Ouvrir le menu" onClick={onMenuClick}><Menu size={20} /></button>
-      <img className="mobile-logo" src="/x-scout.svg" alt="X-SCOUT" width="30" />
+      <span className="brand-mark mobile-logo"><img src="/x-scout-logo.jpg" alt="X-SCOUT" /></span>
       <div className="crumb"><span>Espace de recrutement</span><ChevronRight size={14} />{NAV_ITEMS.find(n => n.id === activeView)?.title}</div>
       <button id="quick-search" className="quick-search" aria-label="Rechercher un joueur" onClick={() => {
         if (activeView === 'search') document.getElementById('player-search')?.focus()

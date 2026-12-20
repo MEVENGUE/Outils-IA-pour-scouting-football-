@@ -1,8 +1,8 @@
 .player-profile {
   --inset: clamp(1rem, 3cqi, 2rem);
   background:
-    linear-gradient(110deg, transparent 70%, #70ffc908 70% 75%, transparent 75% 77%, #70ffc906 77% 85%, transparent 85%),
-    radial-gradient(ellipse at top left, #2de09e1f, transparent 65%),
+    linear-gradient(110deg, transparent 70%, #fe381e0f 70% 75%, transparent 75% 77%, #fe381e09 77% 85%, transparent 85%),
+    radial-gradient(ellipse at top left, var(--brand-tint), transparent 65%),
     var(--card);
   overflow: hidden;
 }
@@ -26,8 +26,8 @@
   place-items: center;
   background:
     repeating-linear-gradient(120deg, #ffffff08 0 2px, transparent 2px 8px),
-    linear-gradient(160deg, #216856, #0d2923);
-  color: var(--primary);
+    linear-gradient(160deg, #902d21, #2a191a);
+  color: var(--text);
   font-size: clamp(1.65rem, 4.5cqi, 3rem);
   font-weight: 750;
 }

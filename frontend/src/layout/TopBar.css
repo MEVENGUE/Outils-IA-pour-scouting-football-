@@ -1,5 +1,5 @@
 .topbar {
-  background: #0c1314; height: var(--topbar-height); border-bottom: 1px solid var(--border);
+  background: var(--surface); height: var(--topbar-height); border-bottom: 1px solid var(--border);
   padding: 0 clamp(20px, 2.4vw, 40px); display: flex; align-items: center; gap: 1.5rem;
 }
 .crumb, .quick-search { display: flex; gap: .65rem; align-items: center; font-weight: 500; font-size: .8rem }
@@ -7,10 +7,10 @@
 .quick-search { background: transparent; margin-left: auto; border: 0; padding: .55rem .3rem }
 .quick-search:hover { color: var(--primary) }
 .quick-search kbd { border: 1px solid var(--border); font: inherit; font-size: .68rem; padding: 1px 5px; background: #ffffff05; border-radius: 5px }
-.copilot-toggle.btn { min-height: 36px; font-size: .8rem; padding: .45rem .85rem; font-weight: 550; background: #70f5b509; border-color: #70f5b538; color: var(--primary) }
+.copilot-toggle.btn { min-height: 36px; font-size: .8rem; padding: .45rem .85rem; font-weight: 550; background: var(--brand-tint); border-color: var(--brand-border); color: var(--primary) }
 .menu-toggle.icon-btn, .mobile-logo { display: none }
 @media (max-width: 900px) {
-  .menu-toggle.icon-btn, .mobile-logo { display: block }
+  .mobile-logo { display: block; width: 36px }
   .menu-toggle.icon-btn { display: grid }
   .topbar { gap: .75rem; padding: 0 .8rem }
   .crumb > * { display: none }
